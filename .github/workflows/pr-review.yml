@@ -1,6 +1,6 @@
 # Reusable Forge-guide PR review for GitHub: inline comments, plus a re-review of earlier comments.
 # Call it from a repository's own workflow (see adapters/github-actions/README.md):
-#   uses: SaiPrasanthAmuluru/Forge-guide/.github/workflows/pr-review.yml@v0.1.3
+#   uses: SaiPrasanthAmuluru/Forge-guide/.github/workflows/pr-review.yml@v0.1.4
 # UNTESTED on a live PR: try it on a throwaway PR first.
 #
 # The agent holds no general GitHub write access. It reads the diff and the toolkit, writes new
@@ -19,7 +19,7 @@ on:
       forge_ref:
         description: "Forge-guide tag or commit to review with"
         type: string
-        default: v0.1.3
+        default: v0.1.4
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN:
         required: true

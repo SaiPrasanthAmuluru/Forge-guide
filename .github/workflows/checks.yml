@@ -13,12 +13,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
 
       - name: Publish gate (spelling, shellcheck, markdown, links, size budget)
         run: |
           pip install codespell shellcheck-py
           npm install -g markdownlint-cli
           scripts/lint-repo.sh
+
+      - name: check-pins refuses a pin to a missing or local-only tag
+        run: |
+          set -e
+          t="$(mktemp -d)"; git init -q --bare "$t/o.git"; git init -q -b main "$t/w"; cd "$t/w"
+          git config user.email a@b; git config user.name n; git remote add origin "$t/o.git"
+          printf 'uses: o/Forge-guide/w.yml@v0.1.4\nref: v0.1.4\nclone --branch v0.1.4\ndefault: v0.1.4\nuses: actions/checkout@v4.1.0\n' > t.yml
+          git add .; git commit -qm 1; git tag v0.1.4; git push -q origin main v0.1.4
+          "$GITHUB_WORKSPACE/scripts/check-pins.sh" .
+          for p in 'uses: o/Forge-guide/w.yml@v9.9.9' 'ref: v9.9.9' 'clone --branch v9.9.9' 'default: v9.9.9'; do  # forge-allow: fixtures
+            printf '%s\n' "$p" > p.yml; git add p.yml; git commit -qm p
+            if "$GITHUB_WORKSPACE/scripts/check-pins.sh" . > out.txt; then echo "missed: $p"; exit 1; fi
+            grep -q 'MISSING TAG v9.9.9: p.yml:1' out.txt || { echo "no file:line for: $p"; exit 1; }
+            git rm -q p.yml; git commit -qm rm
+          done
+          git tag v0.1.3; printf 'ref: v0.1.3\n' > l.yml; git add l.yml; git commit -qm local  # forge-allow: fixture
+          if "$GITHUB_WORKSPACE/scripts/check-pins.sh" .; then echo "local-only tag accepted"; exit 1; fi
 
       - name: Final check flags typos and leftovers on added lines only
         run: |

@@ -156,6 +156,7 @@ recall on known issues, false positives).
 Forge-guide/
 ├── AGENTS.md                 # the single entry point for any agent
 ├── CLAUDE.md                 # imports AGENTS.md + a few Claude Code notes
+├── CONTRIBUTING.md           # lint gate and the release checklist (tag first, then bump pins)
 ├── memory/
 │   ├── constitution.md       # tiered, dated, non-negotiable-vs-suggested rules
 │   ├── quality-gate.md       # CORE rulebook (~2K tokens): severity, gate, modes, mandatory checks
@@ -212,7 +213,8 @@ Forge-guide/
 │   ├── drift-check.sh
 │   ├── verify-spec.sh        # fails until criteria, final-check and an independent verdict are recorded
 │   ├── final-check.sh        # typos, whitespace, debug leftovers on the lines a change adds (before handoff)
-│   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, size budget
+│   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, pins, size budget
+│   ├── check-pins.sh         # every release pin names a tag that exists on the remote
 │   ├── check-context-freshness.sh  # cheap staleness check for base-snapshot.md
 │   └── refresh-context.sh          # shows what changed since the last snapshot
 └── adapters/                 # optional, tool-specific wiring; the rules never depend on it

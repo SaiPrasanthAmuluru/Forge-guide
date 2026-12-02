@@ -4,7 +4,7 @@
 #
 # Usage: scripts/lint-repo.sh [--fast]     --fast skips the Markdown style pass
 # Checks, in order: shell syntax, shellcheck, codespell, markdownlint, long dashes,
-#   relative Markdown links, neutrality, size budget of the always-loaded files, and an optional
+#   relative Markdown links, version pins (check-pins.sh), neutrality, size budget of the always-loaded files, and an optional
 #   personal deny list (one regex per line in $FORGE_DENY_FILE, default ~/.forge/deny.txt, kept out of the repo).
 # Needs: codespell, shellcheck, markdownlint (npm i -g markdownlint-cli). A missing tool FAILS the
 # run (set FORGE_LINT_SKIP_MISSING=1 to downgrade that to a warning on a throwaway machine).
@@ -55,6 +55,8 @@ for f in $md_files; do
   done
 done > /tmp/forge-links.$$ 2>/dev/null
 if [ -s /tmp/forge-links.$$ ]; then cat /tmp/forge-links.$$; fail "broken relative link"; fi; rm -f /tmp/forge-links.$$
+echo "-- version pins"
+scripts/check-pins.sh || fail "version pins"
 echo "-- neutrality"
 scripts/neutrality-check.sh >/dev/null || { scripts/neutrality-check.sh | tail -5; fail "neutrality"; }
 echo "-- size budget (always-loaded files, bytes)"

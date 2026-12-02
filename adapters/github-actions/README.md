@@ -22,7 +22,7 @@ Bitbucket) use `adapters/ci/` instead; this folder is the vendor-action alternat
         contents: read
         pull-requests: write
         id-token: write
-      uses: SaiPrasanthAmuluru/Forge-guide/.github/workflows/pr-review.yml@v0.1.3
+      uses: SaiPrasanthAmuluru/Forge-guide/.github/workflows/pr-review.yml@v0.1.4
       secrets:
         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
   ```

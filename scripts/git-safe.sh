@@ -8,7 +8,7 @@
 #   (`-c key=val`, `--exec-path`, `--config-env`) can never be passed.
 # - Rejects options that write files or run commands, including git's accepted abbreviations
 #   (`--out=x` means `--output=x`): --output, --open-files-in-pager / -O, --ext-diff, --textconv,
-#   --exec, --upload-pack, --config-env. For grep, a short-option bundle containing O (`-iO`).
+#   --exec, --upload-pack, --config-env, and --no-index (reads files outside the repository). For grep, a short-option bundle containing O (`-iO`).
 # - Runs git with no pager, no external diff, no textconv, no fsmonitor.
 # Exit 2 on a refused command, otherwise git's own exit code. Bash 3.2 / BSD safe.
 set -u
@@ -23,6 +23,10 @@ banned="output open-files-in-pager ext-diff textconv exec upload-pack config-env
 for a in "$@"; do
   case "$a" in
     --) break ;;
+    --no-i*) # --no-index (or an abbreviation) reads any file outside the repository
+      name="${a#--}"; name="${name%%=*}"
+      ni=no-index; case "$ni" in "$name"*) refuse "option '$a' (matches --no-index: reads files outside the repository)" ;; esac
+      continue ;;
     --no-*) continue ;;
     --?*)
       name="${a#--}"; name="${name%%=*}"

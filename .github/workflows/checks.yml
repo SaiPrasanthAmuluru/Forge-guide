@@ -47,7 +47,8 @@ jobs:
           for c in "diff --output=$t/o1" "diff --out=$t/o2" "show --outp=$t/o3 HEAD" "log --output $t/o4" \
                    "grep -Otouch$t/o5 a" "grep -iOtouch$t/o6 a" "grep --open=touch a" "diff --ext-diff" \
                    "diff --textconv" "fetch --upload-pack=touch" "-c core.pager=touch diff" "rev-parse --config-env=a=b" \
-                   "diff --no-index /dev/null /etc/hosts" "grep --no-index a" "diff --no-inde /dev/null /etc/hosts"; do
+                   "diff --no-index /dev/null /etc/hosts" "grep --no-index a" "diff --no-inde /dev/null /etc/hosts" \
+                   "diff /dev/null /etc/hosts" "diff ../x /etc/hosts" "show HEAD -- /etc/hosts"; do
             # shellcheck disable=SC2086
             if "$G" $c >/dev/null 2>&1; then echo "not refused: $c"; exit 1; fi
           done

@@ -446,7 +446,7 @@ jobs:
             "pr view"*) cat "$t/head" ;;
             "api user"*) cat "$t/me" ;;
             "api repos/me/p/issues/5/comments"*) cat "$t/markers" 2>/dev/null || echo '[]' ;;
-            "api graphql"*) printf 'forge-bot\tabc123\tsrc/a.txt\t4\neve\tbad999\tsrc/b.txt\t1\n' ;;
+            "api graphql"*) printf 'forge-bot\tabc123\tsrc/a.txt\t4\neve\tbad999\tsrc/b.txt\t1\n' ;;  # GraphQL drops a bot's [bot] suffix
           esac
           GH
           chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"
@@ -454,7 +454,7 @@ jobs:
           "$S" 5 --repo me/p > o.json; jq -e '.lastReviewed == null and .changed == true and .rebased == null' o.json >/dev/null
           mk() { jq -n --arg a "$1" --arg b "old summary
           <!-- forge-review sha=$2 -->" --arg c "$3" --arg d "quoted <!-- forge-review sha=$4 -->" '[{user:{login:$a},body:$b},{user:{login:$c},body:$d}]' > "$t/markers"; }
-          mk forge-bot "$R1" eve "$R2"
+          mk 'forge-bot[bot]' "$R1" eve "$R2"
           "$S" 5 --repo me/p > o.json
           jq -e --arg h "$R2" '.head == $h and .changed and .rebased == false and .changedFilesSince == ["h"] and .myOpenThreads == [{"id":"abc123","path":"src/a.txt","line":4}]' o.json >/dev/null || { cat o.json; exit 1; }
           echo "$RW" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.rebased == true and .changedFilesSince == []' o.json >/dev/null || { cat o.json; exit 1; }
@@ -573,6 +573,8 @@ jobs:
           printf '%s\n' "$out" | awk '/^### Other/{f=1;next} /^### /{f=0} f' | grep -q 'browse/X-1 '
           printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
           echo 'see https://wiki.example.test/page' | "$X" - | grep -q 'No PRD link in the work item'
+          python3 -c 'open("deep.json","w").write("{\"a\":"*3000+"\"https://x.example.test/prd\""+"}"*3000)'
+          "$X" deep.json | grep -q '(1 links)' || { echo "deep JSON"; exit 1; }
           echo 'design: http://127.0.0.1:9/nothing-here' | "$X" - --check | grep -q 'UNREADABLE'
           echo "E1 ok"
           # --azure reads the work item and its comments from the API (the fake server)
@@ -637,6 +639,7 @@ jobs:
           printf '%s\n' "$out" | grep -q 'T1: `make test`'
           sed -i.bak 's/done-check: `make test`$/done-check: `make test 2>\&1 | grep ok > out.log`/' s/tasks.md
           "$X" s | grep -qF 'T1: `make test 2>&1 | grep ok > out.log`' || { "$X" s; exit 1; }
+          cp s/tasks.md s/keep.md; sed -i.bak 's/verifies: 1/verifies: <#>/' s/tasks.md; "$X" s | grep -q 'T1 still has a <placeholder>' || { echo "<#> not caught"; exit 1; }; cp s/keep.md s/tasks.md
           sed -i.bak 's/^- \[ \] \*\*T3/- [x] **T3/' s/tasks.md
           set +e; out="$("$X" s)"; rc=$?; set -e; [ "$rc" = 1 ]
           printf '%s\n' "$out" | grep -q 'T3 is ticked done but T2' && printf '%s\n' "$out" | grep -q 'did not change: src/b.txt'

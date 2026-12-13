@@ -39,7 +39,7 @@ if [ "$kind" = github ]; then
   head="$(gh pr view "$pr" --repo "$repo" --json headRefOid -q .headRefOid 2>"$TD/err")" || { echo "cannot read PR $pr: $(head -c 200 "$TD/err")" >&2; exit 4; }
   me="${FORGE_REVIEWER_LOGIN:-$(gh api user --jq .login 2>/dev/null || true)}"
   if [ -n "$me" ]; then
-    gh api "repos/$repo/issues/$pr/comments" --paginate 2>/dev/null | jq -r --arg me "$me" '.[]? | select(.user.login == $me) | .body // ""' > "$TD/markers" 2>/dev/null || : > "$TD/markers"
+    gh api "repos/$repo/issues/$pr/comments" --paginate 2>/dev/null | jq -r --arg me "${me%\[bot\]}" '.[]? | select((.user.login // "" | sub("\\[bot\\]$"; "")) == $me) | .body // ""' > "$TD/markers" 2>/dev/null || : > "$TD/markers"
   else echo "warning: cannot tell the reviewing account (set FORGE_REVIEWER_LOGIN); no review marker is trusted" >&2; fi
   gh api graphql --paginate -F owner="${repo%%/*}" -F name="${repo#*/}" -F num="$pr" -f query='
     query($owner:String!,$name:String!,$num:Int!,$endCursor:String){repository(owner:$owner,name:$name){
@@ -49,7 +49,8 @@ if [ "$kind" = github ]; then
           | (.comments.nodes[0].body // "") as $b | select($b|test("forge-review:finding id="))
           | [(.comments.nodes[0].author.login // ""), ($b|capture("forge-review:finding id=(?<i>[0-9a-z]+)").i), .path, ((.line // 0)|tostring)] | @tsv' \
     > "$TD/threads.all" 2>"$TD/err" || { echo "cannot read review threads: $(head -c 200 "$TD/err")" >&2; exit 4; }
-  awk -F'\t' -v me="$me" 'me != "" && $1 == me { print $2 "\t" $3 "\t" $4 }' "$TD/threads.all" > "$TD/threads"
+  # a bot is "name[bot]" over REST but "name" over GraphQL: compare without the suffix
+  awk -F'\t' -v me="${me%\[bot\]}" '{ sub(/\[bot\]$/, "", $1) } me != "" && $1 == me { print $2 "\t" $3 "\t" $4 }' "$TD/threads.all" > "$TD/threads"
   git fetch -q origin "+refs/pull/$pr/head:refs/forge/since/$pr" 2>/dev/null || true
 else
   ident="$(FORGE_THREADS_PARSE_ONLY=1 "$here/scripts/pr-threads.sh" "$pr" 2>&1)" || { echo "$ident" >&2; exit 4; }

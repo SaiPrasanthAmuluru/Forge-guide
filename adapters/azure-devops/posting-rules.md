@@ -27,6 +27,12 @@ Steps without a model then:
    running it again is safe, because a thread whose `forge-review:finding id=` already exists is
    updated, not added again.
 
+## Suggestion blocks
+
+A `` ```suggestion `` block in a finding is posted as written; Azure DevOps shows it as a suggested
+change on that line. Use one only when the fix replaces the commented line(s) of that one file;
+never for a change that spans files, needs a design decision, or touches other lines.
+
 ## The summary thread's status is computed
 
 The summary thread is created **closed** only when `verdict-check.sh` passes and the verdict is

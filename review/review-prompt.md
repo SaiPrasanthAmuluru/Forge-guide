@@ -251,7 +251,8 @@ Every finding:
 **Issue:** one-line description
 **Why it matters:** 1-2 sentences, concrete, not generic
 **Change required:** the exact change needed - concrete, diff-level instruction, with a
-  code snippet whenever the fix is non-trivial. Never leave this vague.
+  code snippet whenever the fix is non-trivial. Never leave this vague. When the fix replaces
+  only the finding's own line(s) in that file, give it as a ```suggestion block (one-click apply).
 **Impact if unaddressed:** what happens if this ships as-is, covering both angles where
   relevant:
   - *Product impact:* what a real person experiences - not "this is a bug," but the actual

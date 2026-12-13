@@ -21,6 +21,10 @@ else. Steps without a model then:
    earlier-threads section) becomes one summary comment. Findings end at the
    `<!-- forge:end-findings -->` line; text after it is never posted inline.
 
+A `` ```suggestion `` block in a finding is posted as written, so GitHub offers to apply it. Use one only
+when the fix replaces the commented line(s) of that one file; never for a change that spans files,
+needs a design decision, or touches lines outside the finding's anchor.
+
 Never approve, request changes, merge, push, resolve a thread or open a PR; the workflow does not
 give the agent the means to, and the posting step only comments.
 

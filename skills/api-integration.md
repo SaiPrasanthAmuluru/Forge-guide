@@ -30,7 +30,9 @@ Lead with "my understanding" (trigger, call, what happens to the response, what 
 being touched) per `context/flow-brief.md` section 3; apply its stop-and-ask rules
 (section 4) while building. Ask only what the docs, schema and code don't already answer.
 The *Contract* item in its checklist matters most here - which response fields are
-guaranteed and which can be missing; never assume.
+guaranteed and which can be missing; never assume. With an OpenAPI or Swagger document, read
+only the operation in play: `scripts/openapi-op.sh <file | url> list [filter]`, then
+`show <operationId>` (schemas expanded; `required` lists say which fields are guaranteed).
 
 1. **Auth** - does this need new credentials/config, or does the repo already have a
    pattern for this provider? (new config needed / existing pattern: <name> / unsure)

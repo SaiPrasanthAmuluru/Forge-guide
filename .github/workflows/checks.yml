@@ -558,6 +558,38 @@ jobs:
           printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
           echo "E1 azure ok"
 
+      - name: openapi-op lists operations and shows one with its refs expanded
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/openapi-op.sh"; cd "$(mktemp -d)"; git init -q .
+          cat > api.json <<'J'
+          {"openapi":"3.0.3","paths":{
+           "/orders/{id}":{"parameters":[{"$ref":"#/components/parameters/Id"}],
+             "get":{"operationId":"getOrder","summary":"Read one order","responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Order"}}}}}}},
+           "/orders":{"post":{"operationId":"createOrder","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Order"}}}},"responses":{"201":{"description":"ok"}}}}},
+           "components":{"parameters":{"Id":{"name":"id","in":"path","required":true,"schema":{"type":"string"}}},
+            "schemas":{"Order":{"type":"object","properties":{"lines":{"type":"array","items":{"$ref":"#/components/schemas/Line"}},"parent":{"$ref":"#/components/schemas/Order"},"ext":{"$ref":"other.json#/X"}}},
+             "Line":{"type":"object","properties":{"sku":{"type":"string"}}}}}}
+          J
+          "$X" api.json list | grep -q '^GET     /orders/{id}  getOrder  Read one order$'
+          [ "$("$X" api.json list create | wc -l | tr -d ' ')" = 1 ]
+          out="$("$X" api.json show getOrder)"
+          printf '%s\n' "$out" | python3 -c '
+          import json,sys; d=json.load(sys.stdin)
+          assert d["parameters"][0]["name"]=="id", d
+          o=d["responses"]["200"]["content"]["application/json"]["schema"]
+          assert o["properties"]["lines"]["items"]["properties"]["sku"]["type"]=="string"
+          assert o["properties"]["parent"]["note"]=="cycle"
+          assert d["unresolvedRemoteRefs"]==["other.json#/X"]'
+          "$X" api.json show "POST /orders" | grep -q '"operationId": "createOrder"'
+          set +e; "$X" api.json show nope 2>/dev/null; rc=$?; set -e; [ "$rc" = 3 ]
+          echo '{"x":1}' > bad.json; set +e; "$X" bad.json list 2>/dev/null; rc=$?; set -e; [ "$rc" != 0 ]
+          mkdir srv; cp api.json srv/; (cd srv && exec python3 -u -m http.server 0 --bind 127.0.0.1 > ../srv.log 2>&1) & srv=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do p="$(sed -n 's/.*port \([0-9]*\).*/\1/p' srv.log)"; [ -n "$p" ] && break; sleep 0.3; done
+          "$X" "http://127.0.0.1:$p/api.json" list | grep -q createOrder; kill "$srv"
+          "$X" "http://127.0.0.1:$p/api.json" list | grep -q createOrder || { echo "cache not used"; exit 1; }
+          echo "E2 ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

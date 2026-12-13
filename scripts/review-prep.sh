@@ -10,9 +10,15 @@
 #        scripts/review-prep.sh --unpushed     # commits not on the upstream branch yet
 # Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK, TIMINGS.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
+# Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
+#   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
+#   e.g. "release/* hotfix/*"; empty by default) -> SKIP; the PR's author is the signed-in user ->
+#   SELF REVIEW, the verdict may not be Approve. --force reviews anyway. A check that cannot run
+#   says so and the review goes on.
 # Bash 3.2 / BSD safe.
 set -u
-[ "$#" -ge 1 ] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+force=0; [ "${1:-}" = "--force" ] && { force=1; shift; }
+[ "$#" -ge 1 ] || { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
@@ -33,6 +39,31 @@ case "$1" in
     base="$up"; head="HEAD"; label="unpushed commits ($up..HEAD)" ;;
   *..*) base="${1%%..*}"; head="${1#*..}"; label="range $1" ;;
   *)
+    prn="$(printf '%s' "$1" | sed -nE 's#^([0-9]+)$#\1#p; s#.*/(pull|pullrequest)/([0-9]+).*#\2#p' | head -n 1)"
+    if [ -n "$prn" ]; then
+      info=""; me=""
+      case "$(git remote get-url origin 2>/dev/null)" in
+        *dev.azure.com*|*visualstudio.com*)
+          command -v az >/dev/null 2>&1 && info="$(az repos pr show --id "$prn" --query "[isDraft, targetRefName, createdBy.uniqueName]" -o tsv 2>/dev/null | tr '\n' '\t')"
+          command -v az >/dev/null 2>&1 && me="$(az account show --query user.name -o tsv 2>/dev/null)" ;;
+        *)
+          command -v gh >/dev/null 2>&1 && info="$(gh pr view "$prn" --json isDraft,baseRefName,author --jq '[.isDraft, .baseRefName, .author.login] | @tsv' 2>/dev/null)"
+          command -v gh >/dev/null 2>&1 && me="$(gh api user --jq .login 2>/dev/null)" ;;
+      esac
+      if [ -z "$info" ]; then echo "skip checks: not run (no gh/az, or the PR could not be read)"
+      else
+        draft="$(printf '%s' "$info" | cut -f1 | tr 'A-Z' 'a-z')"; tgt="$(printf '%s' "$info" | cut -f2)"; tgt="${tgt#refs/heads/}"
+        author="$(printf '%s' "$info" | cut -f3)"
+        if [ "$force" = 0 ] && [ "$draft" = true ]; then echo "SKIP: PR $prn is a draft (--force to review it anyway)"; exit 0; fi
+        for pat in ${FORGE_RESTRICTED_TARGETS:-}; do
+          # shellcheck disable=SC2254
+          case "$tgt" in $pat) [ "$force" = 0 ] && { echo "SKIP: PR $prn targets $tgt, a restricted branch ($pat; --force to review it anyway)"; exit 0; } ;; esac
+        done
+        if [ -n "$me" ] && [ "$(printf '%s' "$author" | tr 'A-Z' 'a-z')" = "$(printf '%s' "$me" | tr 'A-Z' 'a-z')" ]; then
+          echo "SELF REVIEW: you opened PR $prn. Write Pass: author; the verdict may not be Approve."
+        fi
+      fi
+    fi
     "$here/pr-range.sh" "$@" > "$TD/range.txt" 2>&1 || { cat "$TD/range.txt" >&2; exit 1; }
     base="$(awk '$1=="base"{print $2; exit}' "$TD/range.txt")"; head="$(awk '$1=="head"{print $2; exit}' "$TD/range.txt")"
     [ -n "$base" ] && [ -n "$head" ] || { cat "$TD/range.txt" >&2; echo "could not read base and head from pr-range.sh" >&2; exit 1; }

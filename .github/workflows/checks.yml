@@ -529,6 +529,28 @@ jobs:
           want 1 w1.md --suppressions s.md --json w1.json   # a regex-shaped waiver id is not a waiver
           grep -q 'Waivers count only from the base branch' "$GITHUB_WORKSPACE/.github/workflows/pr-review.yml"
 
+      - name: review-prep skips drafts and restricted targets and flags self review
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-prep.sh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin"; cd "$t"; git init -q -b main r; cd r; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm b; git remote add origin https://github.com/me/p.git
+          cat > "$t/bin/gh" <<GH
+          #!/bin/sh
+          case "\$*" in
+            "pr view"*) cat "$t/info" ;;
+            "api user"*) echo alice ;;
+            *) exit 1 ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"
+          printf 'true\tmain\tbob\n' > "$t/info"; out="$("$P" 7)"; echo "$out" | grep -q 'SKIP: PR 7 is a draft'
+          printf 'false\trelease/1.2\tbob\n' > "$t/info"; out="$(FORGE_RESTRICTED_TARGETS='release/* hotfix/*' "$P" 7)"; echo "$out" | grep -q 'restricted branch'
+          set +e; out="$("$P" --force 7 2>&1)"; set -e; if echo "$out" | grep -q SKIP; then echo "--force ignored"; exit 1; fi
+          printf 'false\tmain\tAlice\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; echo "$out" | grep -q 'SELF REVIEW'
+          printf 'false\tmain\tbob\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; if echo "$out" | grep -qE 'SKIP|SELF'; then echo "false skip"; exit 1; fi
+          echo "C1 ok"
+
       - name: review-prep runs all scans in one command
         run: |
           set -e

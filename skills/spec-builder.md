@@ -15,7 +15,9 @@ actually support.
 Identify what's available: a ticket/work-item, a PRD or requirements doc, design files
 (Figma or equivalent), API/schema documentation (OpenAPI/Swagger or equivalent). Extract
 every source URL/reference from the ticket body, not just its main description field -
-custom fields often hold design and API links.
+custom fields often hold design and API links. `scripts/work-item-links.sh <file | ->` (or
+`--azure <id>`) lists every link sorted into PRD, design, tech spec and other; with `--check` it
+flags links that cannot be read. Its questions go into the Step 2 batch.
 
 ## Step 2 - Confirm or collect missing sources (batched, per the token-economy rule)
 

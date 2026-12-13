@@ -529,6 +529,35 @@ jobs:
           set +e; "$R/report-metrics.sh" --since yesterday >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 2 ]
           echo "D4 ok"
 
+      - name: work-item-links sorts a ticket's links and turns gaps into questions
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/work-item-links.sh"; cd "$(mktemp -d)"
+          cat > t.html <<'T'
+          <p>Requirements (PRD): <a href="https://docs.example.test/prd/checkout">PRD</a></p>
+          <p>Mockups: https://www.figma.com/file/abc/Checkout?node-id=1</p>
+          <div>Custom field "API contract": https://wiki.example.test/swagger/checkout.yaml</div>
+          <p>Related: https://tracker.example.test/browse/X-1, again https://tracker.example.test/browse/X-1.</p>
+          T
+          out="$("$X" t.html)"; printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q '(4 links)'
+          printf '%s\n' "$out" | awk '/^### PRD/{f=1;next} /^### /{f=0} f' | grep -q 'docs.example.test/prd/checkout'
+          printf '%s\n' "$out" | awk '/^### Design/{f=1;next} /^### /{f=0} f' | grep -q figma.com
+          printf '%s\n' "$out" | awk '/^### Tech spec/{f=1;next} /^### /{f=0} f' | grep -q swagger
+          printf '%s\n' "$out" | awk '/^### Other/{f=1;next} /^### /{f=0} f' | grep -q 'browse/X-1 '
+          printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
+          echo 'see https://wiki.example.test/page' | "$X" - | grep -q 'No PRD link in the work item'
+          echo 'design: http://127.0.0.1:9/nothing-here' | "$X" - --check | grep -q 'UNREADABLE'
+          echo "E1 ok"
+          # --azure reads the work item and its comments from the API (the fake server)
+          w="$(mktemp -d)"; cd "$w"; git init -q .; git remote add origin https://dev.azure.com/org/proj/_git/repo
+          FAKE_LOG="$w/log" FAKE_PORT="$w/port" python3 "$GITHUB_WORKSPACE/scripts/tests/fake-ado.py" & srv=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$w/port" ] && break; sleep 0.3; done
+          set +e; out="$(FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat "$w/port")" "$X" --azure 7)"; rc=$?; set -e; kill "$srv"
+          [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(3 links)' || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
+          echo "E1 azure ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

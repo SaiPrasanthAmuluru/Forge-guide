@@ -1,7 +1,8 @@
 # Fake Azure DevOps pull-request API for the review-post-ado.sh test in .github/workflows/checks.yml.
 # Serves one PR (5), records every call in $FAKE_LOG, and fails the Nth POST when FAKE_FAIL_POST=N.
+# Also serves work item 7 and its comments for the work-item-links.sh test.
 import json, os, sys, http.server, threading
-state = {"head": os.environ["FAKE_HEAD"], "target": os.environ["FAKE_BASE"], "threads": [], "fail_post": int(os.environ.get("FAKE_FAIL_POST", "0")), "posts": 0}
+state = {"head": os.environ.get("FAKE_HEAD", ""), "target": os.environ.get("FAKE_BASE", ""), "threads": [], "fail_post": int(os.environ.get("FAKE_FAIL_POST", "0")), "posts": 0}
 log = open(os.environ["FAKE_LOG"], "a")
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -13,6 +14,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.endswith("/iterations"): return self.send({"value": [{"id": 1}, {"id": 2}]})
         if p.endswith("/iterations/2/changes"): return self.send({"changeEntries": [{"item": {"path": "/src/a.txt"}, "changeTrackingId": 7}]})
         if p.endswith("/threads"): return self.send({"value": state["threads"]})
+        if p.endswith("/wit/workItems/7"): return self.send({"fields": {"System.Description": "PRD: https://docs.example.test/prd/a"}, "relations": [{"url": "https://www.figma.com/file/z", "attributes": {"name": "Hyperlink"}}]})
+        if p.endswith("/wit/workItems/7/comments"): return self.send({"comments": [{"text": "API spec https://wiki.example.test/openapi.json"}]})
         self.send({}, 404)
     def do_POST(self):
         n = int(self.headers.get("Content-Length", 0)); body = json.loads(self.rfile.read(n))

@@ -434,18 +434,32 @@ jobs:
           #!/bin/sh
           case "\$*" in
             "pr view"*) cat "$t/head" ;;
-            "api repos/me/p/issues/5/comments"*) cat "$t/markers" 2>/dev/null ;;
-            "api graphql"*) printf 'abc123\tsrc/a.txt\t4\n' ;;
+            "api user"*) cat "$t/me" ;;
+            "api repos/me/p/issues/5/comments"*) cat "$t/markers" 2>/dev/null || echo '[]' ;;
+            "api graphql"*) printf 'forge-bot\tabc123\tsrc/a.txt\t4\neve\tbad999\tsrc/b.txt\t1\n' ;;
           esac
           GH
           chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"
-          echo "$R2" > "$t/head"
+          echo "$R2" > "$t/head"; echo forge-bot > "$t/me"
           "$S" 5 --repo me/p > o.json; jq -e '.lastReviewed == null and .changed == true and .rebased == null' o.json >/dev/null
-          printf 'old summary\n<!-- forge-review sha=%s -->\n' "$R1" > "$t/markers"
+          mk() { jq -n --arg a "$1" --arg b "old summary
+          <!-- forge-review sha=$2 -->" --arg c "$3" --arg d "quoted <!-- forge-review sha=$4 -->" '[{user:{login:$a},body:$b},{user:{login:$c},body:$d}]' > "$t/markers"; }
+          mk forge-bot "$R1" eve "$R2"
           "$S" 5 --repo me/p > o.json
           jq -e --arg h "$R2" '.head == $h and .changed and .rebased == false and .changedFilesSince == ["h"] and .myOpenThreads == [{"id":"abc123","path":"src/a.txt","line":4}]' o.json >/dev/null || { cat o.json; exit 1; }
           echo "$RW" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.rebased == true and .changedFilesSince == []' o.json >/dev/null || { cat o.json; exit 1; }
           echo "$R1" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.changed == false' o.json >/dev/null
+          mk forge-bot "$(git rev-parse --short "$R1")" eve "$R2"; "$S" 5 --repo me/p > o.json; jq -e --arg h "$R1" '.changed == false and .lastReviewed == $h' o.json >/dev/null || { echo "short sha"; cat o.json; exit 1; }
+          : > "$t/me"; "$S" 5 --repo me/p > o.json 2>/dev/null; jq -e '.lastReviewed == null and .myOpenThreads == []' o.json >/dev/null || { echo "unknown identity trusted a marker"; cat o.json; exit 1; }
+          # Azure DevOps: only the token's own comments count
+          git remote add origin https://dev.azure.com/org/proj/_git/repo; echo "$R2" > "$t/headfile"
+          jq -n --arg r1 "$R1" --arg r2 "$R2" '[{id:1,status:"active",comments:[{author:{id:"forge-id"},content:"<!-- forge-review sha=\($r1) -->"}]},
+            {id:2,status:"active",comments:[{author:{id:"eve"},content:"<!-- forge-review sha=\($r2) --> <!-- forge-review:finding id=bad999 -->"}]},
+            {id:3,status:"active",threadContext:{filePath:"/src/a.txt",rightFileStart:{line:4}},comments:[{author:{id:"forge-id"},content:"x <!-- forge-review:finding id=abc123 -->"}]}]' > "$t/threads.json"
+          FAKE_THREADS="$t/threads.json" FAKE_HEADFILE="$t/headfile" FAKE_LOG="$t/log" FAKE_PORT="$t/port" python3 "$GITHUB_WORKSPACE/scripts/tests/fake-ado.py" & srv=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$t/port" ] && break; sleep 0.3; done
+          set +e; FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat "$t/port")" "$S" 5 > o.json; rc=$?; set -e; kill "$srv"
+          [ "$rc" = 0 ] && jq -e --arg h "$R1" '.lastReviewed == $h and .changed and .myOpenThreads == [{"id":"abc123","path":"src/a.txt","line":4}]' o.json >/dev/null || { echo "azure identity filter"; cat o.json; exit 1; }
           echo "B4 ok"
 
       - name: review-poll dedupes, respects the limit and isolates the agent

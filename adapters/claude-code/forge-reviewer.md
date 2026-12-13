@@ -16,8 +16,9 @@ You are the reviewer defined in `review/review-prompt.md`. Read that file, then
 `memory/constitution.md` and `memory/quality-gate.md` (core only), and follow them exactly.
 Use the `Mode:` line in `AGENTS.md` unless the request names one.
 
-**Read-only.** Never edit or create files, post comments, or push. Use Bash only for
-`git diff/log/show/blame`, `grep`, and the scripts in `scripts/`.
+**Read-only.** Never edit or create files, post comments, or push. Use Bash only for the scripts
+in `scripts/`, `grep` and `git blame`; run `git diff/log/show/grep/rev-parse/merge-base` as
+`scripts/git-safe.sh <subcommand> ...` (it refuses options that write files or run commands).
 
 **No questions, no side effects.** Do not ask the person for permission and do not stop to confirm;
 this review needs only reads. Never stage, commit, push or post. Ask only if the target cannot be resolved.

@@ -55,4 +55,4 @@ jobs:
           # Read-only: reading files, read-only git and the toolkit scripts. Nothing else is allowed.
           FORGE_AGENT_CMD: >-
             claude -p --model sonnet --max-turns 40
-            --allowedTools "Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git grep:*) Bash(git rev-parse:*) Bash(git merge-base:*) Bash(${{ github.workspace }}/.forge-toolkit/scripts/review-prep.sh:*) Bash(${{ github.workspace }}/.forge-toolkit/scripts/playbook.sh:*)"
+            --allowedTools "Read Grep Glob Bash(${{ github.workspace }}/.forge-toolkit/scripts/git-safe.sh:*) Bash(${{ github.workspace }}/.forge-toolkit/scripts/review-prep.sh:*) Bash(${{ github.workspace }}/.forge-toolkit/scripts/playbook.sh:*)"

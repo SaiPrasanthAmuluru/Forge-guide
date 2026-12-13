@@ -215,6 +215,7 @@ Forge-guide/
 │   ├── final-check.sh        # typos, whitespace, debug leftovers on the lines a change adds (before handoff)
 │   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, pins, size budget
 │   ├── check-pins.sh         # every release pin names a tag that exists on the remote
+│   ├── git-safe.sh           # read-only git for agent allowlists: refuses options that write files or run commands
 │   ├── check-context-freshness.sh  # cheap staleness check for base-snapshot.md
 │   └── refresh-context.sh          # shows what changed since the last snapshot
 └── adapters/                 # optional, tool-specific wiring; the rules never depend on it

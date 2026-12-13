@@ -89,7 +89,7 @@ jobs:
             Existing threads: .forge-context/threads.json. Previous summary comment: .forge-context/summary.json (empty on a first review).
             Read-only on code: never modify files, commit, push, approve, resolve threads or open PRs.
           claude_args: >-
-            --allowedTools "Read,Grep,Glob,Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git grep:*),Bash(git rev-parse:*),Bash(git merge-base:*),Bash(${{ github.workspace }}/.forge-guide/scripts/review-prep.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/playbook.sh:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/issues/comments:*),mcp__github_inline_comment__create_inline_comment"
+            --allowedTools "Read,Grep,Glob,Bash(${{ github.workspace }}/.forge-guide/scripts/git-safe.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/review-prep.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/playbook.sh:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/comments:*),Bash(gh api repos/${{ github.repository }}/issues/comments:*),mcp__github_inline_comment__create_inline_comment"
 
       # Mark the PR as reviewed so later pushes get a re-review. Creates the label if it is missing.
       # Uses the workflow token, so this label change does not start another run.

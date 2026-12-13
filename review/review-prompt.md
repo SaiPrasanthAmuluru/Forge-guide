@@ -11,6 +11,9 @@ checklist itself is what prevents categories getting skipped under time pressure
 
 ## What can be reviewed
 
+Run every read-only `git diff/log/show/grep/rev-parse/merge-base` below through
+`scripts/git-safe.sh` (same arguments: `scripts/git-safe.sh diff ...`); allowlists permit only it.
+
 Three targets, same rubric, same gate, same verdict arithmetic:
 
 1. **A pull request or commit range** - base and head from `scripts/pr-range.sh`.

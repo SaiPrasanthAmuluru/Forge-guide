@@ -10,6 +10,8 @@
 #   scripts/playbook.sh index [stack]        # one line per entry: ID, title, severity
 #   scripts/playbook.sh show  <ID>... [-s stack]   # full Seen/Action text of those entries
 #   scripts/playbook.sh find  <keyword> [stack]    # entries whose text mentions keyword
+#   scripts/playbook.sh suggest "<task>" [stack]   # entries ranked by the task's words (title
+#                                                  # hits count 3, body hits 1); top 8 with scores
 #
 # `stack` is the playbook file name without .md (e.g. ios-swift). Omit it to search every
 # playbook except _template.md.
@@ -22,7 +24,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLAYBOOK_DIR="$REPO_ROOT/playbooks"
 
 usage() {
-  sed -n '2,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -121,6 +123,29 @@ case "$cmd" in
         cur != "" && !(cur in seen) && hasword($0, kw) { seen[cur] = 1; print cur }
       ' "$f"
     done < <(playbook_files "$stack")
+    ;;
+
+  suggest)
+    task="${1:-}"
+    [ -n "$task" ] || usage
+    stack="${2:-}"
+    require_stack "$stack"
+    while IFS= read -r f; do cat "$f"; done < <(playbook_files "$stack") | awk -v task="$task" '
+      BEGIN {
+        stop = " the and for with from that this into when then than have will what which where while does should could would about after before over under using used make makes made "
+        n = split(tolower(task), raw, /[^a-z0-9_]+/)
+        for (i = 1; i <= n; i++) { w = raw[i]; if (length(w) >= 3 && index(stop, " " w " ") == 0 && !(w in want)) { want[w] = 1; nw++ } }
+      }
+      function score(text, weight,   t, m, i, w) {
+        t = tolower(text); m = split(t, ws, /[^a-z0-9_]+/)
+        for (i = 1; i <= m; i++) { w = ws[i]; if ((w in want) && !((cur SUBSEP w) in hit)) { hit[cur SUBSEP w] = 1; sc[cur] += weight } }
+      }
+      /^### / { cur = $0; sub(/^### /, "", cur); order[++ne] = cur; score(cur, 3); next }
+      cur != "" { score($0, 1) }
+      END {
+        if (nw == 0) { print "0\t0\tno usable words in the task; try find <keyword>"; exit }
+        for (i = 1; i <= ne; i++) if (sc[order[i]] > 0) printf "%d\t%d\t%s\n", sc[order[i]], i, order[i]
+      }' | sort -t "$(printf '\t')" -k1,1nr -k2,2n | head -n 8 | awk -F'\t' '$1 == 0 { print $3; next } { printf "%s  (score %s)\n", $3, $1 } END { if (NR == 0) print "no entry matches; read the stack index instead" }'
     ;;
 
   *) usage ;;

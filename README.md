@@ -204,7 +204,7 @@ Forge-guide/
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
 │   ├── report-metrics.sh     # reads the three ledgers: tokens by type/phase, escapes, precision, playbook hits
-│   ├── playbook.sh           # index / show <ID> / find <kw> - read playbook entries, not the file
+│   ├── playbook.sh           # index / show <ID> / find <kw> / suggest "<task>" - read entries, not the file
 │   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only
 │   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
@@ -227,6 +227,7 @@ Forge-guide/
 └── adapters/                 # optional, tool-specific wiring; the rules never depend on it
     ├── generic/prompts.md    # paste-ready prompts: review a PR, review local changes, generate, report
     ├── ci/                   # PR review in CI on GitHub, Azure DevOps, GitLab, Bitbucket (any agent)
+    ├── cursor/               # a project rule that points that editor at AGENTS.md (forge-allow)
     ├── azure-devops/         # posting rules for review-post-ado.sh (computed summary status, never votes)
     ├── github-actions/       # alternative GitHub template that uses a vendor action
     └── claude-code/          # reviewer subagent, PR-blocking hook and skill wrappers for Claude Code

@@ -523,6 +523,12 @@ jobs:
         run: |
           HOME="$(mktemp -d)" ./install.sh | grep -q 'scripts run'
 
+      - name: playbook suggest ranks entries by the task's words
+        run: |
+          out="$(scripts/playbook.sh suggest "batch delete rows with cascade relationships")"
+          printf '%s\n' "$out" | head -1 | grep -q '(score [0-9]' || { echo "$out"; exit 1; }
+          scripts/playbook.sh suggest "zzzq qqqz" | grep -q 'no entry matches'
+
       - name: Playbook index works
         run: scripts/playbook.sh stacks
 

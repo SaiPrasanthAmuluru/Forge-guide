@@ -10,7 +10,8 @@
 #   (`--out=x` means `--output=x`): --output, --open-files-in-pager / -O, --ext-diff, --textconv,
 #   --exec, --upload-pack, --config-env, and --no-index; also any absolute, ~ or .. path, which
 #   makes git diff read a file outside the repository even without --no-index (also as an
-#   option value, `--x=/path`), and grep -f / --file, which read patterns from any file. For grep, a short-option bundle containing O (`-iO`).
+#   option value, `--x=/path`), and grep -f / --file, which read patterns from any file. Any short-option
+#   bundle containing O (`-pO<file>`, `-iO<cmd>`) or an attached value that looks like a path.
 # - Runs git with no pager, no external diff, no textconv, no fsmonitor.
 # Exit 2 on a refused command, otherwise git's own exit code. Bash 3.2 / BSD safe.
 set -u
@@ -56,8 +57,10 @@ for a in "$@"; do
       for b in $banned; do
         case "$b" in "$name"*) refuse "option '$a' (matches --$b)" ;; esac
       done ;;
-    -O*) refuse "option '$a' (runs a pager command)" ;;
-    -[!-]*) if [ "$sub" = grep ]; then case "$a" in -*O*) refuse "option '$a' (bundles -O)" ;; esac; fi ;;
+    # Short options, bundled or not: -O takes a file (diff/log/show orderfile) or a pager command
+    # (grep) wherever it sits in the bundle, and no attached value may look like a path.
+    -[!-]*) case "$a" in -*O*) refuse "option '$a' (-O reads an orderfile or runs a pager)" ;; esac
+            case "$a" in */*|*~*|*..*) refuse "option '$a' (an attached value that looks like a path)" ;; esac ;;
   esac
 done
 

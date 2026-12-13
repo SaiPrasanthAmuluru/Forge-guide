@@ -49,7 +49,8 @@ jobs:
                    "diff --textconv" "fetch --upload-pack=touch" "-c core.pager=touch diff" "rev-parse --config-env=a=b" \
                    "diff --no-index /dev/null /etc/hosts" "grep --no-index a" "diff --no-inde /dev/null /etc/hosts" \
                    "diff /dev/null /etc/hosts" "diff ../x /etc/hosts" "show HEAD -- /etc/hosts" \
-                   "grep -f/etc/hosts a" "grep -nf/etc/hosts a" "grep --file=/etc/hosts a" "grep -f x a" "diff --relative=/etc HEAD"; do
+                   "grep -f/etc/hosts a" "grep -nf/etc/hosts a" "grep --file=/etc/hosts a" "grep -f x a" "diff --relative=/etc HEAD" \
+                   "diff -pO/etc/hosts" "log -pO/etc/hosts -1" "show -zO../x HEAD" "diff -pS/etc/x"; do
             # shellcheck disable=SC2086
             if "$G" $c >/dev/null 2>&1; then echo "not refused: $c"; exit 1; fi
           done

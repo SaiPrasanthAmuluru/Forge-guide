@@ -67,6 +67,33 @@ jobs:
           grep -q -- '--paginate' "$w"
           grep -q 'verdict-check.sh review.md' "$w" && grep -q 'review-post.sh review.md' "$w"
 
+      - name: diff-scope risk tokens and renames (HIGH / not HIGH table)
+        run: |
+          set -e
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n; mkdir -p app/old
+          for i in $(seq 1 30); do echo "line $i of the service"; done > app/old/Service.src; git add .; git commit -qm base
+          want_high="AuthManager.src src/LoginViewController.src Sources/URLSession+Retry.src KeychainHelper.src src/payments_service.py CryptoBox+Ext.src app/CodeSigning.src Store/NSLock+Scoped.src UnfairLock.src db/Migrations/001.sql OAuthClient.src SessionStore.src docs/auth/flow.md .github/workflows/ci.yml Dockerfile threading/pool.c src/user_repository.rb"
+          want_low="authors.md Clock.src blockchart.py src/Factory.src docs/README.md src/tokenizer.py ContractorView.src docs/session-notes.md lib/Profit.src src/Atomically.src"
+          for p in $want_high $want_low; do mkdir -p "$(dirname "$p")"; echo x > "$p"; done
+          mkdir -p app/auth/v2; git mv app/old/Service.src app/auth/v2/Service.src; echo "one more" >> app/auth/v2/Service.src; git add -A; git commit -qm head
+          out="$("$GITHUB_WORKSPACE/scripts/diff-scope.sh" HEAD~1 HEAD)"
+          bad=0
+          for p in $want_high app/auth/v2/Service.src; do printf '%s\n' "$out" | grep "^HIGH" | grep -qF " $p" || { echo "NOT HIGH: $p"; bad=1; }; done
+          for p in $want_low; do if printf '%s\n' "$out" | grep "^HIGH" | grep -qF " $p"; then echo "WRONGLY HIGH: $p"; bad=1; fi; done
+          printf '%s\n' "$out" | grep -q 'app/old/' && { echo "old rename path shown"; bad=1; }
+          [ "$bad" = 0 ] && echo "risk table: all as expected"
+          exit "$bad"
+
+      - name: final-check flags focused tests but not words ending in fit
+        run: |
+          set -e
+          t="$(mktemp -d)"; cd "$t"; git init -q .; git config user.email a@b; git config user.name n
+          printf 'x\n' > a.js; git add .; git commit -qm 1
+          printf 'x\nlet p = calculateProfit(1)\noutfit(2)\nobj.fit(3)\n' > a.js
+          "$GITHUB_WORKSPACE/scripts/final-check.sh" --local
+          printf 'x\n  fit("focus", f)\n' > a.js  # forge-allow: focused-test fixture
+          if "$GITHUB_WORKSPACE/scripts/final-check.sh" --local; then echo "focused test not flagged"; exit 1; fi
+
       - name: Final check flags typos and leftovers on added lines only
         run: |
           d="$(mktemp -d)"; cd "$d"; git init -q .; git config user.email a@b; git config user.name a

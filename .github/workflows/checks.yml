@@ -422,6 +422,9 @@ jobs:
           sed "s/W-009/$id/" w.md > w1.md; want 0 w1.md --suppressions s.md
           sed "s/W-009/$old/" w.md > w2.md; want 1 w2.md --suppressions s.md
           want 2 ok.md --waived 1
+          printf '{"verdict":"Approve with comments","findings":[{"severity":"MEDIUM","file":"src/a.c","line":4,"title":"leak","waiver":".*"}]}' > w1.json
+          want 1 w1.md --suppressions s.md --json w1.json   # a regex-shaped waiver id is not a waiver
+          grep -q 'Waivers count only from the base branch' "$GITHUB_WORKSPACE/.github/workflows/pr-review.yml"
 
       - name: review-prep runs all scans in one command
         run: |

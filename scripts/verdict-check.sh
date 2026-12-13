@@ -8,7 +8,8 @@
 #   --json FILE          findings sidecar; default <review>.json beside the review, else the
 #                        <!-- forge-review-json {...} --> block inside it. Needs jq.
 #   --suppressions FILE  waiver log; default .forge/logs/suppressions.md, else the toolkit's
-#                        logs/suppressions.md
+#                        logs/suppressions.md. On a PR, pass the base branch's copy: the
+#                        checkout's own log is written by the PR author.
 #   --high N             HIGH files the triage listed; the review must state "HIGH read: N/N"
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
@@ -23,7 +24,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 f=""; highn=""; json=""; supp=""
-[ $# -gt 0 ] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --high) highn="${2:-}"; shift 2 ;;
@@ -124,6 +125,8 @@ today="$(date +%Y-%m-%d)"; waived=0
 lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
 while IFS="$(printf '\t')" read -r sev file line title wid; do
   [ -n "$wid" ] || continue
+  case "$wid" in W-[0-9]*) case "${wid#W-}" in *[!0-9]*) wid="" ;; esac ;; *) wid="" ;; esac
+  [ -n "$wid" ] || { echo "waiver id on $file:$line is not of the form W-123 (stays open)"; continue; }
   if [ "$sev" != MEDIUM ]; then echo "waiver $wid ignored: only MEDIUM findings can be waived ($sev $file:$line)"; continue; fi
   row="$(grep -E "^\| *$wid *\|" "$supp" 2>/dev/null | head -1)"
   [ -n "$row" ] || { echo "waiver $wid not found in $supp ($file:$line stays open)"; continue; }

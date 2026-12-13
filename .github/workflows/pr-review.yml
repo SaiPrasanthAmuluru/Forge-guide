@@ -120,9 +120,12 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -eu
-          .forge-guide/scripts/verdict-check.sh review.md
+          # Waivers count only from the base branch's log: the PR cannot add its own.
+          git show "$BASE_SHA:.forge/logs/suppressions.md" > "$RUNNER_TEMP/suppressions.md" 2>/dev/null || : > "$RUNNER_TEMP/suppressions.md"
+          .forge-guide/scripts/verdict-check.sh review.md --suppressions "$RUNNER_TEMP/suppressions.md"
           .forge-guide/scripts/review-post.sh review.md "$REPO" "$PR" "$HEAD_SHA"
 
       # Mark the PR as reviewed so later pushes get a re-review. Creates the label if it is missing.

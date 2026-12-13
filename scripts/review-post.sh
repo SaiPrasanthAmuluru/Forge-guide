@@ -12,13 +12,14 @@
 # `<!-- forge:end-findings -->` line, else at the next `#`/`##` heading or the Verdict line, so
 # the summary never becomes an inline comment.
 # Each inline comment carries `<!-- forge-review:finding id=<hash of file+line+title> -->`; when a
-# comment with that id exists it is updated, not posted again, so a retry is safe.
+# comment with that id exists it is updated, not posted again, so a retry is safe; one this token
+# cannot edit (another author quoted the marker) is left alone and a new comment is posted.
 # The PR's current head is read before posting and again before the summary; if it is not
 # <head-sha> nothing more is posted and the exit is 3 (review the new head instead).
 # Exit: 0 posted, 1 a call failed (stops at the first failure, before the summary), 2 usage,
 # 3 head moved. Bash 3.2 / BSD safe.
 set -u
-[ "$#" -ge 4 ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 4 ] || { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 rev="$1"; repo="$2"; pr="$3"; sha="$4"; dry=0; [ "${5:-}" = "--dry-run" ] && dry=1
 [ -f "$rev" ] || { echo "no such review file: $rev" >&2; exit 2; }
 command -v gh >/dev/null 2>&1 || { echo "gh is not installed" >&2; exit 1; }
@@ -86,11 +87,10 @@ while [ "$i" -le "$total" ]; do
     cid="$(awk -v f="$fid" '$1==f{print $2; exit}' "$TD/existing.txt")"
     if [ "$dry" = 1 ]; then
       if [ -n "$cid" ]; then echo "would update comment $cid on $real:$ln [$sev]"; else echo "would comment on $real:$ln [$sev]"; fi
-    elif [ -n "$cid" ]; then
-      gh api -X PATCH "repos/$repo/pulls/comments/$cid" -f body="$(cat "$TD/post.$i")" >/dev/null 2>"$TD/err.$i" \
-        || { echo "failed to update $real:$ln: $(head -c 200 "$TD/err.$i"); stopped before the summary" >&2; exit 1; }
+    elif [ -n "$cid" ] && gh api -X PATCH "repos/$repo/pulls/comments/$cid" -f body="$(cat "$TD/post.$i")" >/dev/null 2>"$TD/err.$i"; then
       echo "updated comment on $real:$ln [$sev]"; updated=$((updated+1))
     else
+      # No earlier comment, or one this token cannot edit (someone else quoted the marker): post anew.
       gh api "repos/$repo/pulls/$pr/comments" -f body="$(cat "$TD/post.$i")" -f commit_id="$sha" -f path="$real" -F line="$ln" -f side=RIGHT >/dev/null 2>"$TD/err.$i" \
         || { echo "failed on $real:$ln: $(head -c 200 "$TD/err.$i"); stopped before the summary, safe to run again" >&2; exit 1; }
       echo "commented on $real:$ln [$sev]"

@@ -371,15 +371,13 @@ jobs:
       - name: scrub-agent-config never follows a newline in a name out of the checkout
         run: |
           set -e
-          v="$(mktemp -d)"; mkdir -p "$v/.claude"; echo keep > "$v/.claude/settings.json"
-          t="$(mktemp -d)"; cd "$t"; mkdir -p "a
-          $v"; mkdir -p "a
-          $v/.claude"; echo x > "a
-          $v/.claude/s"
+          c=.claude  # forge-allow: the config folder name the scrub removes
+          v="$(mktemp -d)"; mkdir -p "$v/$c"; echo keep > "$v/$c/settings.json"
+          nl="$(printf '\nx')"; nl="${nl%x}"
+          t="$(mktemp -d)"; cd "$t"; d="a$nl$v"; mkdir -p "$d/$c"; echo x > "$d/$c/s"
           "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" --yes .
-          test -e "$v/.claude/settings.json" || { echo "deleted a path outside the checkout"; exit 1; }
-          test ! -e "a
-          $v/.claude" || { echo "left the nested config"; exit 1; }
+          test -e "$v/$c/settings.json" || { echo "deleted a path outside the checkout"; exit 1; }
+          test ! -e "$d/$c" || { echo "left the nested config"; exit 1; }
           echo "scrub newline ok"
 
       - name: scrub-agent-config removes agent config only with --yes and keeps --keep paths

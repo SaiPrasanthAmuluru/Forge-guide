@@ -207,6 +207,7 @@ Forge-guide/
 │   ├── playbook.sh           # index / show <ID> / find <kw> - read playbook entries, not the file
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only
 │   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
+│   ├── pr-since-review.sh    # since Forge's last review of a PR: head, rebased?, files changed, its open threads
 │   ├── review-poll.sh        # on a schedule: review new open PRs on this machine, save the reviews (no posting unless --post)
 │   ├── review-post-ado.sh    # post a review on an Azure DevOps PR: threads on changed lines, one summary thread, never votes
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review

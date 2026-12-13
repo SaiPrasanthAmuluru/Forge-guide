@@ -405,6 +405,32 @@ jobs:
           "$P" ok.md 5 "$C" --dry-run | python3 -c 'import json,sys; assert json.load(sys.stdin)["summary"]["status"]=="closed"'
           echo "B1 ok"
 
+      - name: pr-since-review finds the last reviewed commit, rebases and open Forge threads
+        run: |
+          set -e
+          S="$GITHUB_WORKSPACE/scripts/pr-since-review.sh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin"; cd "$t"; git init -q -b main r; cd r; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm base; echo b > g; git add .; git commit -qm r1; R1="$(git rev-parse HEAD)"
+          echo c > h; git add .; git commit -qm r2; R2="$(git rev-parse HEAD)"
+          git checkout -q -b other HEAD~2; echo z > g; git add .; git commit -qm rewritten; RW="$(git rev-parse HEAD)"; git checkout -q main
+          cat > "$t/bin/gh" <<GH
+          #!/bin/sh
+          case "\$*" in
+            "pr view"*) cat "$t/head" ;;
+            "api repos/me/p/issues/5/comments"*) cat "$t/markers" 2>/dev/null ;;
+            "api graphql"*) printf 'abc123\tsrc/a.txt\t4\n' ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"
+          echo "$R2" > "$t/head"
+          "$S" 5 --repo me/p > o.json; jq -e '.lastReviewed == null and .changed == true and .rebased == null' o.json >/dev/null
+          printf 'old summary\n<!-- forge-review sha=%s -->\n' "$R1" > "$t/markers"
+          "$S" 5 --repo me/p > o.json
+          jq -e --arg h "$R2" '.head == $h and .changed and .rebased == false and .changedFilesSince == ["h"] and .myOpenThreads == [{"id":"abc123","path":"src/a.txt","line":4}]' o.json >/dev/null || { cat o.json; exit 1; }
+          echo "$RW" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.rebased == true and .changedFilesSince == []' o.json >/dev/null || { cat o.json; exit 1; }
+          echo "$R1" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.changed == false' o.json >/dev/null
+          echo "B4 ok"
+
       - name: review-poll dedupes, respects the limit and isolates the agent
         run: |
           set -e

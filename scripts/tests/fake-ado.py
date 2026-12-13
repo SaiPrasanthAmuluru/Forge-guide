@@ -14,7 +14,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p.endswith("/iterations"): return self.send({"value": [{"id": 1}, {"id": 2}]})
         if p.endswith("/iterations/2/changes"): return self.send({"changeEntries": [{"item": {"path": "/src/a.txt"}, "changeTrackingId": 7}]})
         if p.endswith("/threads"): return self.send({"value": state["threads"]})
-        if p.endswith("/wit/workItems/7"): return self.send({"fields": {"System.Description": "PRD: https://docs.example.test/prd/a"}, "relations": [{"url": "https://www.figma.com/file/z", "attributes": {"name": "Hyperlink"}}]})
+        if p.endswith("/wit/workItems/7"): return self.send({"fields": {"System.Description": "PRD: https://docs.example.test/prd/a"}, "System.Title": "requirements cleanup", "relations": [{"url": "https://www.figma.com/file/z", "attributes": {"name": "Hyperlink"}}, {"rel": "AttachedFile", "url": "https://dev.azure.com/org/_apis/wit/attachments/1?fileName=spec.pdf", "attributes": {"name": "tech spec.pdf"}}], "_links": {"self": {"href": "https://dev.azure.com/org/_apis/wit/workItems/7"}}})
         if p.endswith("/wit/workItems/7/comments"): return self.send({"comments": [{"text": "API spec https://wiki.example.test/openapi.json"}]})
         self.send({}, 404)
     def do_POST(self):

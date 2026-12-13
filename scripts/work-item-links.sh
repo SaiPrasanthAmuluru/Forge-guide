@@ -42,8 +42,40 @@ elif [ "$src" = "-" ] || [ -z "$src" ]; then cat > "$TD/in.txt"
 else cat "$src" > "$TD/in.txt" 2>/dev/null || { echo "cannot read $src" >&2; exit 2; }; fi
 
 FORGE_LINK_CHECK="$check" python3 -I - "$TD/in.txt" <<'PY'
-import html, os, re, sys, urllib.request
-text = html.unescape(open(sys.argv[1], encoding="utf-8", errors="replace").read()).replace("\\/", "/")
+import html, json, os, re, sys, urllib.request
+raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+def flatten(o, key, out):
+    # one line per string value, "key: value", so a link's context is its own field
+    if isinstance(o, dict):
+        if isinstance(o.get("url"), str) and isinstance(o.get("attributes"), dict):
+            a = o["attributes"]
+            out.append("%s %s %s: %s" % (o.get("rel", ""), a.get("name", ""), a.get("comment", ""), o["url"]))
+        for k, v in o.items():
+            if k != "_links":
+                flatten(v, k, out)
+    elif isinstance(o, list):
+        for v in o:
+            flatten(v, key, out)
+    elif isinstance(o, str):
+        out.append("%s: %s" % (key, re.sub(r"<(br|/p|/div|/li)[^>]*>", "\n", o)))
+docs, pos, dec = [], 0, json.JSONDecoder()
+while True:
+    while pos < len(raw) and raw[pos].isspace():
+        pos += 1
+    if pos >= len(raw):
+        break
+    try:
+        o, pos = dec.raw_decode(raw, pos)
+        docs.append(o)
+    except ValueError:
+        docs = None
+        break
+if docs:
+    lines = []
+    for o in docs:
+        flatten(o, "", lines)
+    raw = "\n".join(lines)
+text = html.unescape(raw).replace("\\/", "/")
 check = os.environ.get("FORGE_LINK_CHECK") == "1"
 URL = re.compile(r"https?://[^\s\"'<>()\[\]{}\\,]+")
 KINDS = [
@@ -56,8 +88,8 @@ for m in URL.finditer(text):
     u = m.group(0).rstrip(".;:")
     if u in found:
         continue
-    # skip the API's own links to itself (work item JSON is full of them)
-    if re.search(r"/_apis/", u):
+    # skip the API's links to itself; keep attachments (a PRD is often an attached file)
+    if "/_apis/" in u and "/_apis/wit/attachments/" not in u:
         continue
     # the words before the link on its own line (a label or field name), tags removed
     ls = text.rfind("\n", 0, m.start()) + 1

@@ -556,7 +556,9 @@ jobs:
           FAKE_LOG="$w/log" FAKE_PORT="$w/port" python3 "$GITHUB_WORKSPACE/scripts/tests/fake-ado.py" & srv=$!
           for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$w/port" ] && break; sleep 0.3; done
           set +e; out="$(FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat "$w/port")" "$X" --azure 7)"; rc=$?; set -e; kill "$srv"
-          [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(3 links)' || { printf '%s\n' "$out"; exit 1; }
+          [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(4 links)' || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | awk '/^### Tech spec/{f=1;next} /^### /{f=0} f' | grep -q 'attachments/1' || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | awk '/^### PRD/{f=1;next} /^### /{f=0} f' | grep -c http | grep -qx 1 || { printf '%s\n' "$out"; exit 1; }
           printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
           echo "E1 azure ok"
 

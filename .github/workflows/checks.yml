@@ -348,6 +348,55 @@ jobs:
           "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post; [ "$(wc -l < "$t/summaries")" -eq 1 ]
           echo "A9 review-poll ok"
 
+      - name: review-post-ado validates the plan, posts in order, updates by id and never votes
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-post-ado.sh"; FAKE_PY="${FAKE_PY:-$GITHUB_WORKSPACE/scripts/tests/fake-ado.py}"
+          t="$(mktemp -d)"; cd "$t"; git init -q -b main .; git config user.email a@b; git config user.name n
+          mkdir src; printf 'one\ntwo\nthree\n' > src/a.txt; git add .; git commit -qm base; B="$(git rev-parse HEAD)"
+          printf 'one\nTWO\nthree\nfour\n' > src/a.txt; git commit -qam head; C="$(git rev-parse HEAD)"
+          git remote add origin https://dev.azure.com/org/proj/_git/repo
+          cat > r.md <<'MD'
+          Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full
+
+          ### [MEDIUM] Correctness - a.txt:2
+          **Issue:** on a changed line
+
+          ### [LOW] Style - a.txt:99
+          **Issue:** not on a changed line
+
+          <!-- forge:end-findings -->
+          Summary text that must stay in the summary.
+
+          Verdict: Request changes
+          MD
+          start() { echo "$C" > "$t/headf"; rm -f "$t/port"; FAKE_HEAD="$C" FAKE_BASE="$B" FAKE_LOG="$t/log" FAKE_HEADFILE="$t/headf" FAKE_PORT="$t/port" FAKE_FAIL_POST="${1:-0}" python3 -I "$FAKE_PY" & SRV=$!
+            i=0; while [ ! -s "$t/port" ] && [ $i -lt 50 ]; do i=$((i+1)); python3 -c 'import time; time.sleep(0.1)'; done
+            export FORGE_AZURE_API="http://127.0.0.1:$(cat "$t/port")"; }
+          trap 'kill $SRV 2>/dev/null || true' EXIT
+          export FORGE_AZURE_PAT=test-token
+          start
+          "$P" r.md 5 "$C" --dry-run > plan.json
+          python3 -c 'import json,sys; p=json.load(open("plan.json")); assert len(p["threads"])==1 and p["threads"][0]["line"]==2 and p["threads"][0]["path"]=="src/a.txt", p; assert p["unanchored"]==["LOW a.txt:99"], p; assert p["summary"]["status"]=="active"; assert "Summary text" in p["summary"]["content"] and "sha=" in p["summary"]["content"]'
+          if grep -q '^POST' "$t/log"; then echo "dry-run posted"; exit 1; fi
+          "$P" r.md 5 "$C" > o1.json
+          [ "$(grep -c '^POST .*/threads' "$t/log")" = 2 ]
+          grep '^POST' "$t/log" | head -1 | grep -q '"rightFileStart": {"line": 2' 
+          grep '^POST' "$t/log" | head -1 | grep -q '"secondComparingIteration": 2'
+          if grep '^POST' "$t/log" | head -1 | grep -q 'Summary text'; then echo "summary went inline"; exit 1; fi
+          if grep -qi 'vote\|reviewers' "$t/log"; then echo "voted"; exit 1; fi
+          "$P" r.md 5 "$C" > o2.json
+          grep -q '^PATCH .*/threads/100/comments/1' "$t/log" || { echo "repost did not update"; exit 1; }
+          [ "$(grep -c '^POST .*/threads' "$t/log")" = 3 ]   # only the new summary
+          echo "zzz" > "$t/headf"; set +e; "$P" r.md 5 "$C" > o3.json 2>&1; rc=$?; set -e; [ "$rc" = 3 ] || { echo "moved head: $rc"; cat o3.json; exit 1; }
+          kill $SRV; wait $SRV 2>/dev/null || true; : > "$t/log"; start 1
+          set +e; "$P" r.md 5 "$C" > o4.json; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q '"failedAt"' o4.json && grep -q '"posted": \[\]' o4.json || { echo "failure not reported"; cat o4.json; exit 1; }
+          [ "$(grep -c '^POST' "$t/log")" = 1 ] || { echo "kept posting after a failure"; exit 1; }
+          sed 's/Verdict: Request changes/Verdict: Approve/; /^### \[MEDIUM\]/,/^$/d' r.md > ok.md
+          "$P" ok.md 5 "$C" --dry-run | python3 -c 'import json,sys; assert json.load(sys.stdin)["summary"]["status"]=="closed"'
+          echo "B1 ok"
+
       - name: review-poll dedupes, respects the limit and isolates the agent
         run: |
           set -e

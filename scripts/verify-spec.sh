@@ -128,12 +128,20 @@ if [ -n "$verdict" ]; then
       *) say "$review does not start with a 'Reviewed: <base>..<head> | Pass: independent' header - an author
   pass or a hand-written file is not the independent pass." ;;
     esac
+    # Committed range "<base>..<head>": head must be HEAD. Uncommitted work "local changes on <branch>
+    # @ <sha>": sha must be HEAD and the tree must still be dirty. Anything else cannot be matched.
     rh="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: [^ |]*\.\.\.?([^ |]+).*/\1/p')"
-    case "$rh" in
-      ""|local|working*) [ -n "$(git status --porcelain 2>/dev/null)" ] || say "$review: cannot tell which commit it reviewed ('${rh:-?}')." ;;
-      *) rc_="$(git rev-parse -q --verify "$rh^{commit}" 2>/dev/null)"
-         [ "$rc_" = "$(git rev-parse HEAD)" ] || say "$review is of '$rh' but HEAD is $(git rev-parse --short HEAD) - review the current change again." ;;
-    esac
+    lh="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: local changes .*@ *([0-9a-fA-F]{7,40}).*/\1/p')"
+    full="$(git rev-parse HEAD)"
+    if [ -n "$lh" ]; then
+      case "$full" in "$lh"*) [ -n "$(git status --porcelain 2>/dev/null)" ] || say "$review reviews uncommitted work, but nothing is uncommitted now - review the committed change." ;;
+        *) say "$review is of local changes @ $lh but HEAD is $(git rev-parse --short HEAD) - review the current change again." ;; esac
+    elif [ -n "$rh" ]; then
+      rc_="$(git rev-parse -q --verify "$rh^{commit}" 2>/dev/null)"
+      [ "$rc_" = "$full" ] || say "$review is of '$rh' but HEAD is $(git rev-parse --short HEAD) - review the current change again."
+    else
+      say "$review: cannot tell which commit it reviewed - the header needs '<base>..<head>' or 'local changes on <branch> @ <sha>'."
+    fi
     rvv="$(sed -nE 's/^[*_[:space:]]*Verdict[*_]*:[*_[:space:]]*([^*_]*).*/\1/p' "$review" | sed -E 's/[[:space:]]+$//' | head -n 1)"
     out="$("$here/scripts/verdict-check.sh" "$review" 2>&1)"; rc=$?
     lv="$(printf '%s' "$verdict" | tr 'A-Z' 'a-z')"; lr="$(printf '%s' "$rvv" | tr 'A-Z' 'a-z')"

@@ -149,6 +149,8 @@ jobs:
           # no independent header, then a review of an older commit
           cp "$s/review.md" good.md; printf 'Verdict: Approve\n' > "$s/review.md"; want 1 "$s"; grep -q 'Pass: independent' out.txt
           sed 's/main..feature/main..main/' good.md > "$s/review.md"; want 1 "$s"; grep -q 'review the current change again' out.txt
+          printf 'Reviewed: x | Pass: independent\n\nVerdict: Approve\n' > "$s/review.md"; want 1 "$s"; grep -q 'cannot tell which commit' out.txt
+          printf 'Reviewed: local changes on feature @ 0000000 (uncommitted) | Pass: independent\n\nVerdict: Approve\n' > "$s/review.md"; want 1 "$s"
           cp good.md "$s/review.md"
           # a review that does not match the typed verdict
           sed -i.bak 's/Verdict: Approve/Verdict: Request changes/' "$s/review.md"; want 1 "$s"

@@ -44,18 +44,21 @@ else cat "$src" > "$TD/in.txt" 2>/dev/null || { echo "cannot read $src" >&2; exi
 FORGE_LINK_CHECK="$check" python3 -I - "$TD/in.txt" <<'PY'
 import html, json, os, re, sys, urllib.request
 raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-def flatten(o, key, out):
+orig = raw
+def flatten(o, key, out, depth=0):
     # one line per string value, "key: value", so a link's context is its own field
+    if depth > 50:
+        out.append("%s: (nested too deep; not read)" % key); return
     if isinstance(o, dict):
         if isinstance(o.get("url"), str) and isinstance(o.get("attributes"), dict):
             a = o["attributes"]
             out.append("%s %s %s: %s" % (o.get("rel", ""), a.get("name", ""), a.get("comment", ""), o["url"]))
         for k, v in o.items():
             if k != "_links":
-                flatten(v, k, out)
+                flatten(v, k, out, depth + 1)
     elif isinstance(o, list):
         for v in o:
-            flatten(v, key, out)
+            flatten(v, key, out, depth + 1)
     elif isinstance(o, str):
         out.append("%s: %s" % (key, re.sub(r"<(br|/p|/div|/li)[^>]*>", "\n", o)))
 docs, pos, dec = [], 0, json.JSONDecoder()
@@ -67,7 +70,7 @@ while True:
     try:
         o, pos = dec.raw_decode(raw, pos)
         docs.append(o)
-    except ValueError:
+    except (ValueError, RecursionError):
         docs = None
         break
 if docs:
@@ -76,6 +79,9 @@ if docs:
         flatten(o, "", lines)
     raw = "\n".join(lines)
 text = html.unescape(raw).replace("\\/", "/")
+# any link the per-field view missed (e.g. nested too deep) is still listed, classified by itself
+if docs:
+    text += "\n" + "\n".join(": " + u for u in re.findall(r"https?://[^\s\"'<>()\[\]{}\\,]+", html.unescape(orig).replace("\\/", "/")))
 check = os.environ.get("FORGE_LINK_CHECK") == "1"
 URL = re.compile(r"https?://[^\s\"'<>()\[\]{}\\,]+")
 KINDS = [

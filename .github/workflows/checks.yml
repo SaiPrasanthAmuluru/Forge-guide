@@ -605,6 +605,8 @@ jobs:
           T
           out="$("$X" s)"; printf '%s\n' "$out"; printf '%s\n' "$out" | grep -q 'ready now: T2$'
           printf '%s\n' "$out" | grep -q 'T1: `make test`'
+          sed -i.bak 's/done-check: `make test`$/done-check: `make test 2>\&1 | grep ok > out.log`/' s/tasks.md
+          "$X" s | grep -qF 'T1: `make test 2>&1 | grep ok > out.log`' || { "$X" s; exit 1; }
           sed -i.bak 's/^- \[ \] \*\*T3/- [x] **T3/' s/tasks.md
           set +e; out="$("$X" s)"; rc=$?; set -e; [ "$rc" = 1 ]
           printf '%s\n' "$out" | grep -q 'T3 is ticked done but T2' && printf '%s\n' "$out" | grep -q 'did not change: src/b.txt'

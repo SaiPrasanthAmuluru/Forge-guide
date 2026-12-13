@@ -37,13 +37,14 @@ for n, l in enumerate(lines, 1):
     done, tid, rest = m.group(1) in "xX", m.group(2), m.group(3)
     if tid in tasks:
         problems.append("line %d: %s appears twice" % (n, tid)); continue
-    parts = [p.strip() for p in rest.split(" | ")]
+    # split only before a known key, so a pipe inside a done-check command stays in it
+    parts = [p.strip() for p in re.split(r" \| (?=(?:verifies|files|after|done-check):)", rest)]
     f = {}
     for p in parts[1:]:
         k, _, v = p.partition(":")
         f[k.strip().lower()] = v.strip()
     t = {"done": done, "title": parts[0], "line": n, "f": f}
-    if "<" in l and ">" in l:
+    if re.search(r"<[A-Za-z][^<>`]*>", re.sub(r"`[^`]*`", "", l)):
         problems.append("line %d: %s still has a <placeholder>" % (n, tid))
     for k in ("files", "after", "done-check"):
         if not f.get(k):

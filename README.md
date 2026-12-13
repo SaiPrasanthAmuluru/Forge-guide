@@ -205,6 +205,7 @@ Forge-guide/
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
 │   ├── report-metrics.sh     # reads the three ledgers: tokens by type/phase, escapes, precision, playbook hits
 │   ├── playbook.sh           # index / show <ID> / find <kw> - read playbook entries, not the file
+│   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only
 │   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
 │   ├── pr-since-review.sh    # since Forge's last review of a PR: head, rebased?, files changed, its open threads

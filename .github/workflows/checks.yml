@@ -551,6 +551,25 @@ jobs:
           printf 'false\tmain\tbob\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; if echo "$out" | grep -qE 'SKIP|SELF'; then echo "false skip"; exit 1; fi
           echo "C1 ok"
 
+      - name: doctor lists every problem and explains an Azure 403
+        run: |
+          set -e
+          D="$GITHUB_WORKSPACE/scripts/doctor.sh"
+          cd "$(mktemp -d)"; git init -q .
+          set +e; out="$(env -u FORGE_HOME "$D" --offline)"; rc=$?; set -e
+          [ "$rc" = 1 ] && echo "$out" | grep -q 'FORGE_HOME is not set' || { echo "$out"; exit 1; }
+          FORGE_HOME="$GITHUB_WORKSPACE" "$D" --offline > ok.txt || { cat ok.txt; exit 1; }
+          git remote add origin https://dev.azure.com/org/proj/_git/repo
+          python3 -c 'import http.server as h
+          class H(h.BaseHTTPRequestHandler):
+              def do_GET(s): s.send_response(403); s.end_headers()
+              def log_message(s,*a): pass
+          srv=h.HTTPServer(("127.0.0.1",0),H); open("port","w").write(str(srv.server_address[1])); srv.handle_request()' &
+          i=0; while [ ! -s port ] && [ $i -lt 50 ]; do i=$((i+1)); python3 -c 'import time; time.sleep(0.1)'; done
+          set +e; out="$(FORGE_HOME="$GITHUB_WORKSPACE" FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat port)" "$D")"; rc=$?; set -e
+          [ "$rc" = 1 ] && echo "$out" | grep -q 'VPN' || { echo "$out"; exit 1; }
+          echo "C2 ok"
+
       - name: review-prep runs all scans in one command
         run: |
           set -e

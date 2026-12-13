@@ -107,6 +107,13 @@ case "$fc" in
      printf '%s' "$fcout" | grep -vE '^(==|added lines checked|$)' | head -20 | sed 's/^/    /' ;;
 esac
 
+# ---- tasks.md: files, dependencies and done-checks (when it uses the task-line format)
+if grep -qE '^[[:space:]]*- \[[ xX]\][[:space:]]+\*\*T[0-9]+\*\*.* \| files:' "$SPEC_DIR/tasks.md" 2>/dev/null; then
+  sd_abs="$(cd "$SPEC_DIR" && pwd)"; tout="$(cd "$ROOT" && "$here/scripts/tasks-check.sh" "$sd_abs" ${base:+--base "$base"} 2>&1)" \
+    && echo "  tasks.md:             ok" \
+    || { say "tasks.md: tasks-check found problems:"; printf '%s\n' "$tout" | grep 'PROBLEM' | sed 's/^ */    /'; }
+fi
+
 # ---- independent pass
 verdict="$(field verdict)"; skipped="$(field skipped)"
 case "$verdict" in '<'*) verdict="" ;; esac

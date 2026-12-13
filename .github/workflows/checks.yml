@@ -590,6 +590,33 @@ jobs:
           "$X" "http://127.0.0.1:$p/api.json" list | grep -q createOrder || { echo "cache not used"; exit 1; }
           echo "E2 ok"
 
+      - name: tasks-check checks files, dependencies and done-checks in tasks.md
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/tasks-check.sh"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          mkdir -p src/api s; echo a > src/a.txt; git add .; git commit -qm 1; git checkout -qb work
+          echo b >> src/a.txt; echo n > src/api/new.txt
+          cat > s/tasks.md <<'T'
+          - [x] **T1** [S] change a | verifies: 1 | files: src/a.txt | after: - | done-check: `make test`
+          - [ ] **T2** [M] add the api | verifies: 2 | files: src/api/ | after: T1 | done-check: manual: open the page
+          - [ ] **T3** [S] wire it | verifies: 3 | files: src/b.txt | after: T1, T2 | done-check: `make test`
+          T
+          out="$("$X" s)"; printf '%s\n' "$out"; printf '%s\n' "$out" | grep -q 'ready now: T2$'
+          printf '%s\n' "$out" | grep -q 'T1: `make test`'
+          sed -i.bak 's/^- \[ \] \*\*T3/- [x] **T3/' s/tasks.md
+          set +e; out="$("$X" s)"; rc=$?; set -e; [ "$rc" = 1 ]
+          printf '%s\n' "$out" | grep -q 'T3 is ticked done but T2' && printf '%s\n' "$out" | grep -q 'did not change: src/b.txt'
+          printf -- '- [ ] **T1** [S] a | files: x | after: T2 | done-check: `c`\n- [ ] **T2** [S] b | files: y | after: T1 | done-check: `c`\n- [ ] **T4** [S] c | files: y | after: T9\n' > s/tasks.md
+          set +e; out="$("$X" s)"; set -e
+          printf '%s\n' "$out" | grep -q 'dependency cycle' && printf '%s\n' "$out" | grep -q 'T4 waits for T9' && printf '%s\n' "$out" | grep -q 'T4 has no done-check'
+          set +e; "$X" "$GITHUB_WORKSPACE/specs/template" >/dev/null; rc=$?; set -e; [ "$rc" = 1 ]
+          echo "E3 ok"
+          # verify-spec runs it when tasks.md uses the task-line format
+          cp "$GITHUB_WORKSPACE/specs/template/verification.md" s/; printf -- '- [x] **T1** [S] a | verifies: 1 | files: src/zzz.txt | after: - | done-check: `c`\n' > s/tasks.md
+          set +e; out="$("$GITHUB_WORKSPACE/scripts/verify-spec.sh" s 2>&1)"; set -e
+          printf '%s\n' "$out" | grep -q 'did not change: src/zzz.txt' || { printf '%s\n' "$out"; exit 1; }
+          echo "E3 verify-spec ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

@@ -214,6 +214,7 @@ Forge-guide/
 │   ├── review-split.sh       # opt-in for very large PRs: shards by module, merges the shards' findings to the worst verdict
 │   ├── work-item-links.sh    # sorts a ticket's links into PRD / design / tech spec / other; unreadable ones become questions
 │   ├── openapi-op.sh         # one OpenAPI operation with its schema refs expanded, never the whole document
+│   ├── tasks-check.sh        # tasks.md: files, dependencies (no cycles), done-checks; lists what is ready
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
 │   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
 │   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites

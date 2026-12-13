@@ -47,7 +47,7 @@ jobs:
           .forge-toolkit/scripts/ci-review.sh \
             --base "${{ github.event.pull_request.base.sha }}" \
             --head "${{ github.event.pull_request.head.sha }}" \
-            --pr "${{ github.event.pull_request.number }}" --host github
+            --pr "${{ github.event.pull_request.number }}" --host github --isolate
         env:
           GH_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

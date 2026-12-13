@@ -77,6 +77,11 @@ jobs:
             --jq '.[] | select(.body | contains("forge-review")) | {id, body}' \
             | tail -n 1 > .forge-context/summary.json || true
 
+      # The PR must not steer its own reviewer: drop its CLAUDE.md, AGENTS.md, .claude/ (settings,
+      # hooks, skills) and .mcp.json from this throwaway checkout. Diffs still show changes to them.
+      - name: Remove the PR's agent config
+        run: .forge-guide/scripts/scrub-agent-config.sh --yes --keep .forge-guide .
+
       - uses: anthropics/claude-code-action@v1
         id: review
         with:

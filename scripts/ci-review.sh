@@ -16,6 +16,8 @@
 #   --host <h>       github | azure | gitlab | bitbucket | none   (default: detected from the
 #                    CI environment; "none" prints the review instead of posting)
 #   --dry-run        print the request that would be sent; run no agent, post nothing
+#   --isolate        first delete the checkout's agent config (CLAUDE.md, AGENTS.md, .claude/,
+#                    .mcp.json) so the PR cannot steer its reviewer; CI checkouts only
 #
 # Host credentials come from the CI environment (see adapters/*/README.md):
 #   github    GH_TOKEN or GITHUB_TOKEN, GITHUB_REPOSITORY
@@ -27,7 +29,7 @@
 # Requires bash, git, curl, awk. Review text is capped at 60000 characters.
 set -eu
 here="$(cd "$(dirname "$0")/.." && pwd)"
-base=""; head=""; pr=""; mode="standard"; host=""; dry=0
+base=""; head=""; pr=""; mode="standard"; host=""; dry=0; isolate=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="${2:-}"; shift 2 ;;
@@ -36,7 +38,8 @@ while [ $# -gt 0 ]; do
     --mode) mode="${2:-standard}"; shift 2 ;;
     --host) host="${2:-}"; shift 2 ;;
     --dry-run) dry=1; shift ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --isolate) isolate=1; shift ;;
+    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -65,6 +68,11 @@ REQ
 if [ "$dry" = 1 ]; then echo "== request (dry run, host=$host) =="; cat "$tmp/request.md"; exit 0; fi
 [ -n "${FORGE_AGENT_CMD:-}" ] || { echo "set FORGE_AGENT_CMD to your agent command (reads stdin, prints the review)" >&2; exit 2; }
 
+# The PR must not steer its own reviewer through agent config files in the checkout.
+if [ "$isolate" = 1 ]; then
+  case "$here/" in "$PWD"/*) keep="${here#"$PWD"/}" ;; *) keep="" ;; esac
+  "$here/scripts/scrub-agent-config.sh" --yes ${keep:+--keep "$keep"} . >&2
+fi
 # The agent reads untrusted PR content, so it runs without the host tokens used to post below.
 env -u GH_TOKEN -u GITHUB_TOKEN -u SYSTEM_ACCESSTOKEN -u GITLAB_TOKEN -u BITBUCKET_TOKEN \
   sh -c "$FORGE_AGENT_CMD" < "$tmp/request.md" > "$tmp/review.md" || { echo "agent command failed" >&2; exit 1; }

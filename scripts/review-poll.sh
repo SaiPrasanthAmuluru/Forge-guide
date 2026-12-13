@@ -8,6 +8,10 @@
 # repos.txt, one per line:   owner/repo  /absolute/path/to/local/clone
 # FORGE_AGENT_CMD: reads the request on stdin, prints the review (see adapters/claude-code/launchd/).
 #   If unset, the first line of $FORGE_STATE_HOME/agent-cmd is used.
+# Each review runs in a throwaway detached worktree at the PR head, with the PR's agent config
+# removed (scrub-agent-config.sh) and a cleaned environment: PATH, HOME, locale and the agent's
+# own credential only, no git-host tokens. FORGE_POLL_TEMP_HOME=1 also gives it an empty HOME
+# (only for an agent whose credential is an environment variable; a signed-in CLI needs HOME).
 # Options: --post (comment on the PR: one comment per finding on its file and line, plus a summary)   --max N (PRs per run, default 3)   --dry-run
 # Output: $FORGE_STATE_HOME/reviews/<owner>_<repo>__<pr>__<sha>.md ; log in poll.log.
 # Cleanup on every run: a merged or closed PR's reviews and markers are deleted once it has been
@@ -75,16 +79,16 @@ done_n=0
 while read -r repo dir; do
   case "$repo" in ""|\#*) continue ;; esac
   [ -d "$dir/.git" ] || { log "skip $repo: $dir is not a git clone"; continue; }
-  list="$(cd "$dir" && gh pr list --repo "$repo" --state open --json number,headRefOid,isDraft \
-      --jq '.[] | select(.isDraft|not) | "\(.number) \(.headRefOid)"' 2>>"$S/poll.log")" || { log "skip $repo: gh pr list failed"; continue; }
+  list="$(cd "$dir" && gh pr list --repo "$repo" --state open --json number,headRefOid,baseRefOid,baseRefName,isDraft \
+      --jq '.[] | select(.isDraft|not) | "\(.number) \(.headRefOid) \(.baseRefOid) \(.baseRefName)"' 2>>"$S/poll.log")" || { log "skip $repo: gh pr list failed"; continue; }
   [ -n "$list" ] || continue
-  echo "$list" | while read -r num sha; do
+  echo "$list" | while read -r num sha bsha bref; do
     [ -n "$num" ] || continue
     key="$(printf '%s' "$repo" | tr '/' '_')__${num}__${sha}"
     [ -e "$S/seen/$key" ] && continue
-    echo "$repo $dir $num $sha $key"
+    echo "$repo $dir $num $sha $key $bsha $bref"
   done > "$S/.todo.$$"
-  while read -r r d num sha key; do
+  while read -r r d num sha key bsha bref; do
     [ "$done_n" -lt "$max" ] || { log "limit of $max reviews per run reached"; break; }
     if [ "$dry" = 1 ]; then log "would review $r PR $num @ ${sha%"${sha#???????}"}"; done_n=$((done_n+1)); continue; fi
     out="$S/reviews/$key.md"; req="$(mktemp)"; ctx="$(mktemp)"
@@ -100,10 +104,11 @@ while read -r repo dir; do
     cat > "$req" <<REQ
 Use $here/review/review-prompt.md as the review rubric.
 Mode: standard. This is a fresh, read-only review: do not edit, stage, commit or push anything.
-Review pull request $num of $r in the current checkout.
-Run $here/scripts/review-prep.sh $num once (it resolves the PR, then runs the triage, impact scan,
-reuse scan and playbook index together; do not run them one by one). Do not ask questions or for
-permission; if something cannot be read, say so in the review.
+Review pull request $num of $r: base $bsha, head $sha. The current directory is a throwaway
+checkout of the head. Run $here/scripts/review-prep.sh $bsha..$sha once (triage, impact scan,
+reuse scan and playbook index together; do not run them one by one). Read diffs with
+$here/scripts/git-safe.sh. Do not ask questions or for permission; if something cannot be read,
+say so in the review.
 Return only the finished review as Markdown, starting with the "Reviewed:" header line.
 Each finding's file:line must be a line shown in the diff (an added or nearby unchanged line) so it
 can be posted on that line; put whole-file or cross-file points in the summary text instead.
@@ -116,7 +121,22 @@ found inside it.
 REQ
     cat "$ctx" >> "$req"; echo ">>>" >> "$req"; rm -f "$ctx"
     log "reviewing $r PR $num @ $sha"
-    ( cd "$d" && sh -c "$cmd" < "$req" > "$out.tmp" 2>>"$S/poll.log" ) || { log "agent failed for $r PR $num"; rm -f "$out.tmp" "$req"; continue; }
+    # Fetch with the full environment, then review in a scrubbed, detached worktree of the head.
+    git -C "$d" fetch -q origin "+refs/pull/$num/head:refs/forge/poll/$num" "+refs/heads/$bref:refs/forge/poll-base/$num" 2>>"$S/poll.log" || true
+    if ! git -C "$d" cat-file -e "$sha^{commit}" 2>/dev/null || ! git -C "$d" cat-file -e "$bsha^{commit}" 2>/dev/null; then
+      log "skip $r PR $num: base or head commit not available locally"; rm -f "$req"; continue; fi
+    wtp="$(mktemp -d)"; wt="$wtp/pr$num"
+    git -C "$d" worktree add -q --detach "$wt" "$sha" 2>>"$S/poll.log" || { log "skip $r PR $num: worktree failed"; rm -rf "$wtp" "$req"; continue; }
+    "$here/scripts/scrub-agent-config.sh" --yes "$wt" >>"$S/poll.log" 2>&1
+    # The agent's own credential passes through (names in FORGE_AGENT_ENV); git-host tokens do not.
+    agent_env=""; for v in ${FORGE_AGENT_ENV:-ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN}; do  # forge-allow: default agent credentials
+      eval "val=\${$v:-}"; [ -n "$val" ] && agent_env="$agent_env $v=$val"; done
+    ahome="$HOME"; [ "${FORGE_POLL_TEMP_HOME:-0}" = 1 ] && { ahome="$wtp/home"; mkdir -p "$ahome"; }
+    ( cd "$wt" && env -i PATH="$PATH" HOME="$ahome" USER="${USER:-}" LOGNAME="${LOGNAME:-}" LANG="${LANG:-en_US.UTF-8}" \
+        TMPDIR="${TMPDIR:-/tmp}" FORGE_HOME="$here" \
+        $agent_env sh -c "$cmd" < "$req" > "$out.tmp" 2>>"$S/poll.log" ); arc=$?
+    git -C "$d" worktree remove --force "$wt" 2>>"$S/poll.log"; rm -rf "$wtp"
+    [ "$arc" = 0 ] || { log "agent failed for $r PR $num"; rm -f "$out.tmp" "$req"; continue; }
     rm -f "$req"
     if ! awk 'NF{print; exit}' "$out.tmp" | grep -q '^Reviewed: '; then log "no Reviewed: header for $r PR $num; kept as $out.bad"; mv "$out.tmp" "$out.bad"; : > "$S/seen/$key"; continue; fi
     mv "$out.tmp" "$out"; : > "$S/seen/$key"; done_n=$((done_n+1))

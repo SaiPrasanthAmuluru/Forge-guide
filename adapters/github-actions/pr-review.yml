@@ -45,6 +45,9 @@ jobs:
           path: .forge-toolkit
           persist-credentials: false
 
+      - name: Remove the PR's agent config (CLAUDE.md, AGENTS.md, .claude/, .mcp.json)
+        run: .forge-toolkit/scripts/scrub-agent-config.sh --yes --keep .forge-toolkit .
+
       - name: Review
         uses: anthropics/claude-code-action@v1
         with:

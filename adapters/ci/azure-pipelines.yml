@@ -30,7 +30,7 @@ steps:
   - script: |
       # In a PR build the checkout is the merge commit: parent 1 = target tip, parent 2 = source tip.
       "$(Agent.TempDirectory)/forge/scripts/ci-review.sh" \
-        --base HEAD^1 --head HEAD^2 --pr "$(System.PullRequest.PullRequestId)" --host azure
+        --base HEAD^1 --head HEAD^2 --pr "$(System.PullRequest.PullRequestId)" --host azure --isolate
     displayName: Forge review
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)

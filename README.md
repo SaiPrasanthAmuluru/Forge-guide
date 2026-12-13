@@ -216,6 +216,7 @@ Forge-guide/
 │   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, pins, size budget
 │   ├── check-pins.sh         # every release pin names a tag that exists on the remote
 │   ├── git-safe.sh           # read-only git for agent allowlists: refuses options that write files or run commands
+│   ├── scrub-agent-config.sh # CI/worktree only: drop a PR's CLAUDE.md, AGENTS.md, .claude/, .mcp.json before review
 │   ├── check-context-freshness.sh  # cheap staleness check for base-snapshot.md
 │   └── refresh-context.sh          # shows what changed since the last snapshot
 └── adapters/                 # optional, tool-specific wiring; the rules never depend on it

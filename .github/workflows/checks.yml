@@ -184,20 +184,38 @@ jobs:
           echo "$out" | grep -q 'would comment on src/a.txt:2 \[MEDIUM\]'
           echo "$out" | grep -q 'not on a changed line (kept in summary): 1'
 
-      - name: review-poll dedupes and respects the limit
+      - name: review-poll dedupes, respects the limit and isolates the agent
         run: |
           set -e
-          t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/clone/.git" "$t/state"
-          printf '#!/bin/sh\nprintf "7 aaaaaaa1111\\n8 bbbbbbb2222\\n"\n' > "$t/bin/gh"; chmod +x "$t/bin/gh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/state"; git init -q -b main "$t/clone"; cd "$t/clone"
+          git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm base; B="$(git rev-parse HEAD)"
+          printf 'steer\n' > CLAUDE.md; mkdir .claude; echo '{}' > .claude/settings.json; git add .; git commit -qm pr7; C1="$(git rev-parse HEAD)"
+          echo c >> f; git commit -qam pr8; C2="$(git rev-parse HEAD)"; git checkout -q "$B"; cd "$OLDPWD"
+          printf '#!/bin/sh\nprintf "7 %s %s main\\n8 %s %s main\\n"\n' "$C1" "$B" "$C2" "$B" > "$t/bin/gh"; chmod +x "$t/bin/gh"
           printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
-          export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH"
-          export FORGE_AGENT_CMD='printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
+          export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH" GH_TOKEN=secret
+          export FORGE_AGENT_CMD='test ! -e CLAUDE.md && test ! -e .claude && test -z "${GH_TOKEN:-}" && test -e f && printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
           scripts/review-poll.sh --max 1
-          [ "$(ls "$t/state/reviews" | wc -l)" -eq 1 ]
+          [ "$(ls "$t/state/reviews" | wc -l)" -eq 1 ] || { cat "$t/state/poll.log"; exit 1; }
           scripts/review-poll.sh --max 5
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 2 ]
           scripts/review-poll.sh
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 2 ]
+          [ "$(git -C "$t/clone" worktree list | wc -l)" -eq 1 ] || { echo "worktree left behind"; exit 1; }
+          test -e "$t/clone/f" && git -C "$t/clone" status --porcelain | grep -q . && { echo "clone changed"; exit 1; } || true
+
+      - name: scrub-agent-config removes agent config only with --yes and keeps --keep paths
+        run: |
+          set -e
+          t="$(mktemp -d)"; cd "$t"; mkdir -p .git/x sub/.claude tk src; touch CLAUDE.md AGENTS.md .mcp.json sub/CLAUDE.md sub/.claude/s tk/AGENTS.md .git/x/CLAUDE.md src/a.txt
+          if "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" .; then echo "ran without --yes"; exit 1; fi
+          test -e CLAUDE.md
+          "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" --yes --keep tk .
+          for f in CLAUDE.md AGENTS.md .mcp.json sub/CLAUDE.md sub/.claude; do test ! -e "$f" || { echo "left $f"; exit 1; }; done
+          test -e tk/AGENTS.md && test -e .git/x/CLAUDE.md && test -e src/a.txt
+          r="$(mktemp -d)"; cd "$r"; git init -q .; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm 1; printf 'steer\n' > CLAUDE.md; git add .; git commit -qm 2
+          FORGE_AGENT_CMD='test ! -e CLAUDE.md && printf "Reviewed: ok\n"' "$GITHUB_WORKSPACE/scripts/ci-review.sh" --base HEAD~1 --head HEAD --pr 1 --host none --isolate
 
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check

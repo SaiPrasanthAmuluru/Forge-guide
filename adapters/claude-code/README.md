@@ -18,6 +18,12 @@ Optional files. Everything else in the toolkit works without them.
 - `settings.json` - registers `scripts/pr-gate.sh` as a PreToolUse hook that stops the agent from
   opening a pull request by itself (the developer decides). Merge its `hooks` block into
   `~/.claude/settings.json`, then check `/hooks`. `FORGE_ALLOW_PR=on` lets one session through.
+  The same block registers two hooks from `hooks/` (they need `FORGE_HOME` set):
+  - `session-start.sh` (SessionStart, after compaction or resume): a short reminder of the
+    workflow and of `session-state.md`, since the rules may have been summarised away.
+  - `stop-final-check.sh` (Stop): the agent cannot finish while uncommitted changes have not
+    passed `final-check.sh --local` in their current state (a clean run leaves a stamp in the git
+    directory). It blocks once per turn; `FORGE_STOP_GATE=off` turns it off.
 
 - `skills/forge-*/SKILL.md` - one thin wrapper per workflow file in `skills/` (new feature, bug fix,
   refactor, API integration, spec builder, build context, session report), so Claude Code can

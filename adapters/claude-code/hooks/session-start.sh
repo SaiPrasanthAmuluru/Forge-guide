@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# session-start.sh - Claude Code SessionStart hook. After a compaction (source "compact") or a
+# resume, the rules loaded at the start may be summarised away; print a short reminder that the
+# session adds to the agent's context. Silent on a fresh start. Needs only bash and grep.
+set -u
+input="$(cat)"
+printf '%s' "$input" | grep -Eq '"source"[[:space:]]*:[[:space:]]*"(compact|resume)"' || exit 0
+fh="${FORGE_HOME:-}"
+cat <<MSG
+Forge-guide reminder (context was compacted or resumed):
+- The workflow in ${fh:-\$FORGE_HOME}/AGENTS.md still applies: spec gate, map -> flow -> questions -> code,
+  impact and reuse scans, final-check, then an independent review pass.
+- Re-read .forge/session-state.md (or session-state.md in the toolkit) for where the task stands;
+  re-read a file before editing it rather than trusting the summary.
+- Before finishing: ${fh:-\$FORGE_HOME}/scripts/final-check.sh --local must be clean for the current state.
+- Never commit, push or open a PR unless the developer asked for that exact action.
+MSG

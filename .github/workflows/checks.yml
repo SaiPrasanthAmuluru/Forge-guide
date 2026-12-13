@@ -493,6 +493,24 @@ jobs:
           echo a > f; git add .; git commit -qm 1; printf 'steer\n' > CLAUDE.md; git add .; git commit -qm 2
           FORGE_AGENT_CMD='test ! -e CLAUDE.md && printf "Reviewed: ok\n"' "$GITHUB_WORKSPACE/scripts/ci-review.sh" --base HEAD~1 --head HEAD --pr 1 --host none --isolate
 
+      - name: Claude Code hooks remind after compaction and block an unchecked finish  # forge-allow
+        run: |
+          set -e
+          H="$GITHUB_WORKSPACE/adapters/claude-code/hooks"; export FORGE_HOME="$GITHUB_WORKSPACE"
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm 1
+          export CLAUDE_PROJECT_DIR="$PWD"  # forge-allow: the hook reads this variable
+          [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "blocked with nothing uncommitted"; exit 1; }
+          mkdir .forge; echo s > .forge/session-state.md; [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo ".forge state counted as a change"; exit 1; }
+          echo "receive" >> f
+          echo '{}' | "$H/stop-final-check.sh" | grep -q '"decision":"block"'
+          echo '{"stop_hook_active": true}' | "$H/stop-final-check.sh" | grep -q block && { echo "looped"; exit 1; }
+          set +e; "$FORGE_HOME/scripts/final-check.sh" --local >/dev/null; rc=$?; set -e; [ "$rc" = 0 ] || [ "$rc" = 3 ]
+          [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "blocked after a clean final-check"; exit 1; }
+          echo "more" > g; echo '{}' | "$H/stop-final-check.sh" | grep -q block || { echo "new file after the check not caught"; exit 1; }
+          echo '{"source":"compact"}' | "$H/session-start.sh" | grep -q 'final-check.sh --local'
+          [ -z "$(echo '{"source":"startup"}' | "$H/session-start.sh")" ]
+          echo "D1 ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

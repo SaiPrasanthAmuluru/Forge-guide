@@ -6,24 +6,35 @@
 #
 # Usage: scripts/final-check.sh <base> [head]     a range (head defaults to HEAD)
 #        scripts/final-check.sh --local           uncommitted work (staged, unstaged, new files)
+#        scripts/final-check.sh --state-hash      print the hash of the uncommitted state and exit
 # Leftover patterns come from context/final-check-patterns.txt ("label<TAB>regex" per line);
 # edit it for the project. A line that carries the word "forge-allow" is skipped.
-# Read-only. Exit: 0 clean, 1 findings, 3 clean but the spell check could not run
+# A clean --local run records that hash in <git dir>/forge/final-check.stamp, so a hook can tell
+# whether the current uncommitted work was checked. Nothing in the working tree is written.
+# Exit: 0 clean, 1 findings, 3 clean but the spell check could not run
 # (install codespell: pip install codespell) - report that as "spell check not run", never as a pass.
 # Bash 3.2 / BSD safe.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 PATTERNS="${FORGE_FINAL_PATTERNS:-$here/context/final-check-patterns.txt}"
-base=""; head="HEAD"; local_mode=0
+base=""; head="HEAD"; local_mode=0; state_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --local) local_mode=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --state-hash) state_only=1; shift ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) if [ -z "$base" ]; then base="$1"; else head="$1"; fi; shift ;;
   esac
 done
-[ "$local_mode" = 1 ] || [ -n "$base" ] || { echo "usage: final-check.sh <base> [head] | --local" >&2; exit 2; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 2; }
+# The uncommitted state: HEAD, the diff against it and every untracked file's content.
+state_hash() {
+  { git rev-parse HEAD 2>/dev/null; git diff --no-color --binary HEAD 2>/dev/null
+    git ls-files -z --others --exclude-standard | while IFS= read -r -d '' f; do printf '%s\n' "$f"; git hash-object -- "$f" 2>/dev/null; done
+  } | git hash-object --stdin
+}
+[ "$state_only" = 1 ] && { state_hash; exit 0; }
+[ "$local_mode" = 1 ] || [ -n "$base" ] || { echo "usage: final-check.sh <base> [head] | --local" >&2; exit 2; }
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
 # Files that are data, not prose or code: skipped for spelling and leftovers.
 SKIP='(\.lock|\.resolved|\.pbxproj|\.xcstrings|\.strings|\.xliff|\.svg|\.min\.[a-z]+|\.xcscheme|\.plist|\.json|\.csv|package-lock\.json)$|(^|/)(Pods|Carthage|vendor|node_modules|\.build|DerivedData)/|\.xcassets/' # forge-allow
@@ -97,5 +108,9 @@ fi
 
 echo
 if [ "$fail" = 1 ]; then echo "FINAL CHECK FAILED - fix the lines above, then run it again."; exit 1; fi
+if [ "$local_mode" = 1 ]; then
+  st=clean; [ "$notrun" = 1 ] && st=spell-not-run
+  sd="$(git rev-parse --git-dir)/forge"; mkdir -p "$sd" 2>/dev/null && printf '%s %s\n' "$(state_hash)" "$st" > "$sd/final-check.stamp" 2>/dev/null
+fi
 if [ "$notrun" = 1 ]; then echo "final check: clean, but the spell check did not run. Say so in the handoff."; exit 3; fi
 echo "final check: clean."

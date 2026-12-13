@@ -33,6 +33,27 @@
           }
         ]
       }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "compact|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/session-start.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/stop-final-check.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
+          }
+        ]
+      }
     ]
   }
 }

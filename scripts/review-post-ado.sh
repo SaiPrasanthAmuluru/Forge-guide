@@ -51,13 +51,27 @@ base = "%s/%s/_apis/git/repositories/%s/pullRequests/%s" % (root.rstrip("/"), q(
 tok, scheme = os.environ.get("FORGE_ADO_TOKEN", ""), os.environ.get("FORGE_ADO_SCHEME", "basic")
 auth = ("Bearer " + tok) if scheme == "bearer" else ("Basic " + base64.b64encode((":" + tok).encode()).decode())
 
-def call(method, path, body=None):
-    url = base + path + ("&" if "?" in path else "?") + "api-version=7.1"
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    # A redirect (e.g. to a sign-in page for a bad token) raises instead of being followed,
+    # so the Authorization header never goes to another host.
+    def redirect_request(self, *a, **k):
+        return None
+opener = urllib.request.build_opener(NoRedirect)
+
+def fetch(url, method="GET", body=None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, method=method, headers={"Authorization": auth, "Accept": "application/json", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as r:
+    with opener.open(req, timeout=60) as r:
+        if r.status == 203:
+            raise RuntimeError("HTTP 203: the token was not accepted (sign-in page returned)")
         txt = r.read().decode() or "{}"
-    return json.loads(txt)
+    try:
+        return json.loads(txt)
+    except ValueError:
+        raise RuntimeError("not an API reply (the token may have been rejected)")
+
+def call(method, path, body=None):
+    return fetch(base + path + ("&" if "?" in path else "?") + "api-version=7.1", method, body)
 
 def die(code, msg):
     sys.stderr.write(msg.rstrip() + "\n"); sys.exit(code)
@@ -180,15 +194,40 @@ if dry:
     print(json.dumps(plan, indent=2)); sys.exit(0)
 
 # 5. Existing Forge threads (by finding id), then post in order and stop at the first failure.
+# Candidates per finding id, the token's own comments first: a quoted marker in someone else's
+# comment (or a deleted thread) must not stop the update. A 403/404 moves on to the next one.
+me = os.environ.get("FORGE_REVIEWER_ID", "")
+if not me:
+    try:
+        me = (fetch(root.rstrip("/") + "/_apis/connectionData?api-version=7.1-preview.1").get("authenticatedUser") or {}).get("id") or ""
+    except Exception:
+        me = ""
 existing = {}
 try:
     for th in call("GET", "/threads").get("value", []):
+        if th.get("isDeleted"):
+            continue
         for c in th.get("comments", []):
             m = re.search(r"forge-review:finding id=([0-9a-z]+)", c.get("content") or "")
             if m and not c.get("isDeleted"):
-                existing[m.group(1)] = (th["id"], c["id"])
+                own = bool(me) and (c.get("author") or {}).get("id") == me
+                existing.setdefault(m.group(1), []).append((0 if own else 1, th["id"], c["id"]))
 except Exception as e:
     die(1, "could not read the PR threads: %s" % str(e)[:200])
+for k in existing:
+    existing[k].sort(key=lambda x: x[0])
+class Skip(Exception):
+    pass
+def update(cands, content):
+    for _, tid, cid in cands:
+        try:
+            call("PATCH", "/threads/%d/comments/%d" % (tid, cid), {"content": content})
+            return tid
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 404):
+                continue
+            raise
+    raise Skip()
 done = []
 def fail(step, e):
     print(json.dumps({"posted": done, "failedAt": step, "error": str(e)[:300]}, indent=2))
@@ -196,11 +235,14 @@ def fail(step, e):
 for t in plan["threads"]:
     step = {"path": t["path"], "line": t["line"], "id": t["id"]}
     try:
+        tid = None
         if t["id"] in existing:
-            tid, cid = existing[t["id"]]
-            call("PATCH", "/threads/%d/comments/%d" % (tid, cid), {"content": t["content"]})
-            done.append(dict(step, action="updated", thread=tid))
-        else:
+            try:
+                tid = update(existing[t["id"]], t["content"])
+                done.append(dict(step, action="updated", thread=tid))
+            except Skip:
+                tid = None
+        if tid is None:
             r = call("POST", "/threads", {
                 "comments": [{"parentCommentId": 0, "content": t["content"], "commentType": 1}],
                 "status": "active",

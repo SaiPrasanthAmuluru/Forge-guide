@@ -420,6 +420,16 @@ jobs:
           [ "$(grep -c '^POST' "$t/log")" = 1 ] || { echo "kept posting after a failure"; exit 1; }
           sed 's/Verdict: Request changes/Verdict: Approve/; /^### \[MEDIUM\]/,/^$/d' r.md > ok.md
           "$P" ok.md 5 "$C" --dry-run | python3 -c 'import json,sys; assert json.load(sys.stdin)["summary"]["status"]=="closed"'
+          # someone else's comment quoting the finding marker: PATCH is refused, a new thread is posted
+          fid="$(python3 -c 'import json; print(json.load(open("plan.json"))["threads"][0]["id"])')"
+          printf '[{"id":50,"comments":[{"id":1,"author":{"id":"eve"},"content":"quoting <!-- forge-review:finding id=%s -->"}]}]' "$fid" > th.json
+          kill $SRV; wait $SRV 2>/dev/null || true; : > "$t/log"; FAKE_THREADS="$t/th.json" FAKE_DENY_PATCH=50 start
+          "$P" r.md 5 "$C" > o5.json || { echo "a quoted marker blocked posting"; cat o5.json; exit 1; }
+          grep -q '^PATCH .*/threads/50/' "$t/log" && [ "$(grep -c '^POST .*/threads' "$t/log")" = 2 ] || { cat "$t/log"; exit 1; }
+          # a redirect is not followed, so the token never reaches another address
+          kill $SRV; wait $SRV 2>/dev/null || true; : > "$t/log"; FAKE_REDIRECT=1 start
+          set +e; "$P" r.md 5 "$C" > o6.json 2>&1; rc=$?; set -e
+          [ "$rc" != 0 ] && ! grep -q '^LEAK' "$t/log" || { echo "followed a redirect ($rc)"; cat "$t/log"; exit 1; }
           echo "B1 ok"
 
       - name: pr-since-review finds the last reviewed commit, rebases and open Forge threads

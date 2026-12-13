@@ -722,6 +722,9 @@ jobs:
           set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-20 --days 1-5 2>err.txt; rc=$?; set -e
           [ "$rc" = 1 ] && grep -q 'watch-repos.txt' err.txt || { echo "did not run inside the window ($rc)"; cat err.txt; exit 1; }
           set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-25 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ]
+          set +e; FORGE_WATCH_NOW="09 3" "$W" --hours 10-20 --days 9-1 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ] || { echo "bad days not caught outside the hours"; exit 1; }
+          FORGE_WATCH_NOW="12 3" "$W" --hours 22-6; [ ! -e "$t/watch" ] || { echo "overnight range ran at noon"; exit 1; }
+          set +e; FORGE_WATCH_NOW="23 3" "$W" --hours 22-6 2>/dev/null; rc=$?; set -e; [ "$rc" = 1 ] || { echo "overnight range did not run at 23:00 ($rc)"; exit 1; }
           echo "C3 ok"
 
       - name: review-split shards by module and merges sidecars to the worst verdict

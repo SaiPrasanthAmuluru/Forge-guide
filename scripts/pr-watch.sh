@@ -8,7 +8,7 @@
 # Options: --review   also run your agent on each new or updated PR and save the review (no posting)
 #          --max N    reviews per run with --review (default 2)
 #          --dry-run  print what would be reported, change nothing
-#          --hours A-B  run only between these local hours (e.g. 10-20 = 10:00 to 20:59)
+#          --hours A-B  run only between these local hours (e.g. 10-20 = 10:00 to 20:59; 22-6 wraps)
 #          --days A-B   run only on these weekdays, 1 = Monday ... 7 = Sunday (e.g. 1-5)
 #          Outside the window the run exits at once and touches nothing (schedule it hourly).
 # First run for a repo only records the PRs that already exist (no notifications).
@@ -32,12 +32,16 @@ done
 in_range() { # value range lo hi
   r="$2"; case "$r" in *[!0-9-]*|""|-*|*-) echo "bad range '$r' (use A-B, e.g. $3-$4)" >&2; exit 2 ;; esac
   a="${r%-*}"; b="${r#*-}"; a=$((10#$a)); b=$((10#$b)); v=$((10#$1))
-  { [ "$a" -ge "$3" ] && [ "$b" -le "$4" ] && [ "$a" -le "$b" ]; } || { echo "bad range '$r' (use A-B within $3-$4)" >&2; exit 2; }
-  [ "$v" -ge "$a" ] && [ "$v" -le "$b" ]
+  { [ "$a" -ge "$3" ] && [ "$a" -le "$4" ] && [ "$b" -ge "$3" ] && [ "$b" -le "$4" ]; } || { echo "bad range '$r' (use A-B within $3-$4)" >&2; exit 2; }
+  # A > B wraps around: 22-6 is 22:00 to 06:59, 6-1 is Saturday to Monday
+  if [ "$a" -le "$b" ]; then [ "$v" -ge "$a" ] && [ "$v" -le "$b" ]; else [ "$v" -ge "$a" ] || [ "$v" -le "$b" ]; fi
 }
 nowh="${FORGE_WATCH_NOW:-$(date '+%H %u')}"; hh="${nowh% *}"; dd="${nowh#* }"
-if [ -n "$hours" ] && ! in_range "$hh" "$hours" 0 23; then exit 0; fi
-if [ -n "$days" ] && ! in_range "$dd" "$days" 1 7; then exit 0; fi
+# Both ranges are checked (a bad one is exit 2) before either can end the run.
+inh=0; ind=0
+if [ -n "$hours" ]; then in_range "$hh" "$hours" 0 23 || inh=1; fi
+if [ -n "$days" ]; then in_range "$dd" "$days" 1 7 || ind=1; fi
+[ "$inh" = 0 ] && [ "$ind" = 0 ] || exit 0
 mkdir -p "$S/watch" "$S/reviews"
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$S/watch.log"; [ "$dry" = 1 ] && printf '%s\n' "$*"; return 0; }
 notify() { # title message

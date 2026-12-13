@@ -10,8 +10,9 @@ set -u
 input="$(cat)"
 cmd="$(printf '%s' "$input" | tr '\n' ' ' | sed -nE 's/.*"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)".*/\1/p')"
 [ -n "$cmd" ] || exit 0
-re="${FORGE_GATED_COMMANDS:-(^|[;&|(\`[:space:]])(git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(commit|push)|xcodebuild)([[:space:]]|$)}"
+# A gated word may follow a separator or a quote (sh -c "git push", bash -c 'git commit').
+re="${FORGE_GATED_COMMANDS:-(^|[;&|(\`[:space:]\"'\\])(git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(commit|push)|xcodebuild)([[:space:];&|)\"'\\]|$)}"
 printf '%s' "$cmd" | grep -Eq "$re" || exit 0
-what="$(printf '%s' "$cmd" | grep -Eo "$re" | head -n 1 | sed 's/^[;&|(`[:space:]]*//')"
+what="$(printf '%s' "$cmd" | grep -Eo "$re" | head -n 1 | sed -E "s/^[;&|(\`[:space:]\"'\\\\]+//; s/[;&|)\"'\\\\[:space:]]+\$//")"
 printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Forge gate: %s needs your explicit approval (commits, pushes and builds are your call)."}}\n' "$(printf '%s' "$what" | tr -d '"\\')"
 exit 0

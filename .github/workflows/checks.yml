@@ -280,7 +280,8 @@ jobs:
             "api repos/me/p/pulls/1/comments --paginate"*) cat "$FAKE/existing" 2>/dev/null || true ;;
             "api repos/me/p/pulls/1/comments -f body="*) n=$(cat "$FAKE/n" 2>/dev/null || echo 100); n=$((n+1)); echo $n > "$FAKE/n"
                id=$(printf '%s' "$*" | sed -n 's/.*forge-review:finding id=\([0-9a-z]*\).*/\1/p'); echo "$id $n" >> "$FAKE/existing" ;;
-            "api -X PATCH"*) [ -e "$FAKE/patchfail" ] && exit 1; : ;;
+            "api -X PATCH repos/me/p/pulls/comments/99 "*) echo "HTTP 403: not yours" >&2; exit 1 ;;
+            "api -X PATCH"*) [ -e "$FAKE/patchfail" ] && { cat "$FAKE/patchfail" >&2; exit 1; }; : ;;
             "pr comment"*) : ;;
             *) echo "unexpected gh $*" >&2; exit 9 ;;
           esac
@@ -315,7 +316,11 @@ jobs:
           grep -q 'posted 0 new and 1 updated' o2.txt || { cat o2.txt; exit 1; }
           grep -c 'pulls/1/comments -f body=' "$t/calls.log" | grep -qx 1
           "$P" "$t/r.md" me/p 1 abc --dry-run | grep -q 'would update comment 101'
-          touch "$t/patchfail"; "$P" "$t/r.md" me/p 1 abc > o5.txt; grep -q 'posted 1 new and 0 updated' o5.txt || { echo "no fallback when the comment cannot be edited"; cat o5.txt; exit 1; }; rm "$t/patchfail"
+          id1="$(awk 'NR==1{print $1}' "$t/existing")"; { printf '%s 99\n' "$id1"; cat "$t/existing"; } > "$t/ex2"; mv "$t/ex2" "$t/existing"   # a quoted marker (not ours) comes first
+          "$P" "$t/r.md" me/p 1 abc > o5.txt; grep -q 'posted 0 new and 1 updated' o5.txt || { echo "did not skip a comment it cannot edit"; cat o5.txt; exit 1; }
+          echo "HTTP 502: bad gateway" > "$t/patchfail"; n0="$(grep -c 'pulls/1/comments -f body=' "$t/calls.log")"
+          set +e; "$P" "$t/r.md" me/p 1 abc > o6.txt 2>&1; rc=$?; set -e; [ "$rc" = 1 ] || { echo "transient error not fatal"; exit 1; }
+          [ "$(grep -c 'pulls/1/comments -f body=' "$t/calls.log")" = "$n0" ] || { echo "duplicate posted after a transient error"; exit 1; }; rm "$t/patchfail"
           echo def > "$t/head"; : > "$t/calls.log"
           set +e; "$P" "$t/r.md" me/p 1 abc > o3.txt 2>&1; rc=$?; set -e
           [ "$rc" = 3 ] || { echo "stale head: want 3 got $rc"; cat o3.txt; exit 1; }

@@ -506,6 +506,8 @@ jobs:
           echo '{"stop_hook_active": true}' | "$H/stop-final-check.sh" | grep -q block && { echo "looped"; exit 1; }
           set +e; "$FORGE_HOME/scripts/final-check.sh" --local >/dev/null; rc=$?; set -e; [ "$rc" = 0 ] || [ "$rc" = 3 ]
           [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "blocked after a clean final-check"; exit 1; }
+          mkdir -p .forge/specs/x; echo r > .forge/specs/x/review.md; echo more >> .forge/session-state.md
+          [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "writing .forge/ after the check blocked"; exit 1; }
           echo "more" > g; echo '{}' | "$H/stop-final-check.sh" | grep -q block || { echo "new file after the check not caught"; exit 1; }
           echo '{"source":"compact"}' | "$H/session-start.sh" | grep -q 'final-check.sh --local'
           [ -z "$(echo '{"source":"startup"}' | "$H/session-start.sh")" ]

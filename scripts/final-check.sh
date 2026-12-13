@@ -29,8 +29,10 @@ done
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 2; }
 # The uncommitted state: HEAD, the diff against it and every untracked file's content.
 state_hash() {
-  { git rev-parse HEAD 2>/dev/null; git diff --no-color --binary HEAD 2>/dev/null
-    git ls-files -z --others --exclude-standard | while IFS= read -r -d '' f; do printf '%s\n' "$f"; git hash-object -- "$f" 2>/dev/null; done
+  # .forge/ (specs, review.md, session-state) is left out: writing it after the check is the workflow.
+  { git rev-parse HEAD 2>/dev/null; git diff --no-color --binary HEAD -- . ':(exclude).forge' 2>/dev/null
+    git ls-files -z --others --exclude-standard | while IFS= read -r -d '' f; do
+      case "$f" in .forge/*) continue ;; esac; printf '%s\n' "$f"; git hash-object -- "$f" 2>/dev/null; done
   } | git hash-object --stdin
 }
 [ "$state_only" = 1 ] && { state_hash; exit 0; }

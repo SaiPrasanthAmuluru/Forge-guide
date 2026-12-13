@@ -17,7 +17,9 @@
 #   says so and the review goes on.
 # Bash 3.2 / BSD safe.
 set -u
-force=0; [ "${1:-}" = "--force" ] && { force=1; shift; }
+force=0; args=()
+for a in "$@"; do if [ "$a" = "--force" ]; then force=1; else args+=("$a"); fi; done
+set -- ${args[@]+"${args[@]}"}
 [ "$#" -ge 1 ] || { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
@@ -55,10 +57,12 @@ case "$1" in
         draft="$(printf '%s' "$info" | cut -f1 | tr 'A-Z' 'a-z')"; tgt="$(printf '%s' "$info" | cut -f2)"; tgt="${tgt#refs/heads/}"
         author="$(printf '%s' "$info" | cut -f3)"
         if [ "$force" = 0 ] && [ "$draft" = true ]; then echo "SKIP: PR $prn is a draft (--force to review it anyway)"; exit 0; fi
+        set -f  # the patterns are branch globs, not file names in this checkout
         for pat in ${FORGE_RESTRICTED_TARGETS:-}; do
           # shellcheck disable=SC2254
           case "$tgt" in $pat) [ "$force" = 0 ] && { echo "SKIP: PR $prn targets $tgt, a restricted branch ($pat; --force to review it anyway)"; exit 0; } ;; esac
         done
+        set +f
         if [ -n "$me" ] && [ "$(printf '%s' "$author" | tr 'A-Z' 'a-z')" = "$(printf '%s' "$me" | tr 'A-Z' 'a-z')" ]; then
           echo "SELF REVIEW: you opened PR $prn. Write Pass: author; the verdict may not be Approve."
         fi

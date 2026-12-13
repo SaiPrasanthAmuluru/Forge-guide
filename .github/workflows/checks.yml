@@ -688,6 +688,8 @@ jobs:
           printf 'true\tmain\tbob\n' > "$t/info"; out="$("$P" 7)"; echo "$out" | grep -q 'SKIP: PR 7 is a draft'
           printf 'false\trelease/1.2\tbob\n' > "$t/info"; out="$(FORGE_RESTRICTED_TARGETS='release/* hotfix/*' "$P" 7)"; echo "$out" | grep -q 'restricted branch'
           set +e; out="$("$P" --force 7 2>&1)"; set -e; if echo "$out" | grep -q SKIP; then echo "--force ignored"; exit 1; fi
+          set +e; out="$("$P" 7 --force 2>&1)"; set -e; if echo "$out" | grep -q SKIP; then echo "--force after the PR ignored"; exit 1; fi
+          mkdir -p release/x; out="$(FORGE_RESTRICTED_TARGETS='release/*' "$P" 7)"; rm -rf release; echo "$out" | grep -q 'restricted branch' || { echo "glob expanded against the checkout"; exit 1; }
           printf 'false\tmain\tAlice\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; echo "$out" | grep -q 'SELF REVIEW'
           printf 'false\tmain\tbob\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; if echo "$out" | grep -qE 'SKIP|SELF'; then echo "false skip"; exit 1; fi
           echo "C1 ok"

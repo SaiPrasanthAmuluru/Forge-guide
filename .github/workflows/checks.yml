@@ -55,6 +55,18 @@ jobs:
           "$G" diff --text --name-only | grep -qx f
           "$G" grep -c a | grep -qx 'f:1'
 
+      - name: Review workflow gives the model no GitHub access
+        run: |
+          set -e
+          w="$GITHUB_WORKSPACE/.github/workflows/pr-review.yml"
+          tools="$(grep -- '--allowedTools' "$w")"
+          [ -n "$tools" ] || { echo "no --allowedTools line"; exit 1; }
+          if printf '%s\n' "$tools" | grep -nE 'gh |mcp__|Bash\(git |Write|Edit'; then echo "model has a write or GitHub tool"; exit 1; fi
+          co="$(grep -c 'uses: actions/checkout@' "$w")"; pc="$(grep -c 'persist-credentials: false' "$w")"
+          [ "$co" = "$pc" ] || { echo "$co checkouts but $pc drop their credentials"; exit 1; }
+          grep -q -- '--paginate' "$w"
+          grep -q 'verdict-check.sh review.md' "$w" && grep -q 'review-post.sh review.md' "$w"
+
       - name: Final check flags typos and leftovers on added lines only
         run: |
           d="$(mktemp -d)"; cd "$d"; git init -q .; git config user.email a@b; git config user.name a

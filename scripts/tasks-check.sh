@@ -44,7 +44,7 @@ for n, l in enumerate(lines, 1):
         k, _, v = p.partition(":")
         f[k.strip().lower()] = v.strip()
     t = {"done": done, "title": parts[0], "line": n, "f": f}
-    if re.search(r"<[A-Za-z][^<>`]*>", re.sub(r"`[^`]*`", "", l)):
+    if re.search(r"<[^<>`\s][^<>`]*>", re.sub(r"`[^`]*`", "", l)):
         problems.append("line %d: %s still has a <placeholder>" % (n, tid))
     for k in ("files", "after", "done-check"):
         if not f.get(k):

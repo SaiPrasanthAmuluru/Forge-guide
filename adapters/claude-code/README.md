@@ -18,7 +18,10 @@ Optional files. Everything else in the toolkit works without them.
 - `settings.json` - registers `scripts/pr-gate.sh` as a PreToolUse hook that stops the agent from
   opening a pull request by itself (the developer decides). Merge its `hooks` block into
   `~/.claude/settings.json`, then check `/hooks`. `FORGE_ALLOW_PR=on` lets one session through.
-  The same block registers two hooks from `hooks/` (they need `FORGE_HOME` set):
+  The same block registers three hooks from `hooks/` (they need `FORGE_HOME` set):
+  - `command-gate.sh` (PreToolUse): `git commit`, `git push` and `xcodebuild` always ask for your
+    approval, even under an allow rule. `FORGE_GATED_COMMANDS` replaces the list (an extended
+    regex); `FORGE_GATE=off` turns it and the PR gate off.
   - `session-start.sh` (SessionStart, after compaction or resume): a short reminder of the
     workflow and of `session-state.md`, since the rules may have been summarised away.
   - `stop-final-check.sh` (Stop): the agent cannot finish while uncommitted changes have not

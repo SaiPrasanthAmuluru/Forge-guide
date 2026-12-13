@@ -493,7 +493,7 @@ jobs:
           echo a > f; git add .; git commit -qm 1; printf 'steer\n' > CLAUDE.md; git add .; git commit -qm 2
           FORGE_AGENT_CMD='test ! -e CLAUDE.md && printf "Reviewed: ok\n"' "$GITHUB_WORKSPACE/scripts/ci-review.sh" --base HEAD~1 --head HEAD --pr 1 --host none --isolate
 
-      - name: Claude Code hooks remind after compaction and block an unchecked finish  # forge-allow
+      - name: Claude Code hooks gate commands, remind after compaction and block an unchecked finish  # forge-allow
         run: |
           set -e
           H="$GITHUB_WORKSPACE/adapters/claude-code/hooks"; export FORGE_HOME="$GITHUB_WORKSPACE"
@@ -509,7 +509,12 @@ jobs:
           echo "more" > g; echo '{}' | "$H/stop-final-check.sh" | grep -q block || { echo "new file after the check not caught"; exit 1; }
           echo '{"source":"compact"}' | "$H/session-start.sh" | grep -q 'final-check.sh --local'
           [ -z "$(echo '{"source":"startup"}' | "$H/session-start.sh")" ]
-          echo "D1 ok"
+          G="$H/command-gate.sh"
+          for c in 'git commit -m x' 'cd a && git push origin main' 'git -C r commit -am x' 'xcodebuild build'; do  # forge-allow
+            printf '{"tool_input":{"command":"%s"}}' "$c" | "$G" | grep -q '"permissionDecision":"ask"' || { echo "not gated: $c"; exit 1; }; done
+          for c in 'git status' 'git log --grep=commit' 'echo pushing'; do
+            [ -z "$(printf '{"tool_input":{"command":"%s"}}' "$c" | "$G")" ] || { echo "gated wrongly: $c"; exit 1; }; done
+          echo "D1/D2 ok"
 
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check

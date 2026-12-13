@@ -23,7 +23,7 @@ report and build that section from the conversation; do not stop or invent conte
   saved to a file - pull the findings back from the conversation itself.
 - Any `playbooks/<stack>.md` entries added or referenced this session.
 
-- The computed numbers: run `scripts/report-metrics.sh [since-date]` once and paste its
+- The computed numbers: run `scripts/report-metrics.sh [--since "YYYY-MM-DD HH:MM"]` once and paste its
   tables into the sections below instead of recounting by hand. It reads
   `logs/token-ledger.md`, `logs/phase-ledger.md` and `logs/findings-ledger.md`.
 

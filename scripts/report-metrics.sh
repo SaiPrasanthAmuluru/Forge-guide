@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # report-metrics.sh - turn the three ledgers into the numbers the session report needs.
-# Usage: report-metrics.sh [since-YYYY-MM-DD]
+# Usage: report-metrics.sh [--since] [YYYY-MM-DD[ HH:MM]]   (also YYYY-MM-DDTHH:MM)
+# Ledger rows carry "YYYY-MM-DD HH:MM" (older rows only the date, read as 00:00), so --since can
+# start at a time of day, e.g. the start of this session.
 # Reads <state>/logs/{token-ledger,phase-ledger,findings-ledger}.md. Read-only; prints Markdown.
 # Rows with unknown tokens are counted but excluded from sums; nothing is invented.
 set -eu
 # shellcheck source=scripts/_state.sh disable=SC2154
 . "$(dirname "$0")/_state.sh"
+[ "${1:-}" = "--since" ] && shift
 since="${1:-0000-00-00}"
+case "$since" in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) since="$since 00:00" ;;
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T\ ][0-9][0-9]:[0-9][0-9]) since="$(printf '%s' "$since" | tr 'T' ' ')" ;;
+  *) echo "since: use YYYY-MM-DD or YYYY-MM-DD HH:MM" >&2; exit 2 ;;
+esac
 t="$state/logs/token-ledger.md"; p="$state/logs/phase-ledger.md"; fl="$state/logs/findings-ledger.md"
 for x in "$t" "$p" "$fl"; do [ -f "$x" ] || echo "(missing: $x - that section will be empty)" >&2; done
 [ -f "$t" ] || t=/dev/null; [ -f "$p" ] || p=/dev/null; [ -f "$fl" ] || fl=/dev/null
@@ -17,10 +25,11 @@ function num(s,  m){s=tolower(trim(s));gsub(/[~,]/,"",s);m=1
   if(s ~ /k$/){m=1000;sub(/k$/,"",s)} else if(s ~ /m$/){m=1000000;sub(/m$/,"",s)}
   if(s !~ /^[0-9]+(\.[0-9]+)?$/) return -1
   return s*m}
-function isrow(d){return d ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/}
+function isrow(d){return d ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]( [0-9][0-9]:[0-9][0-9])?$/}
+function at(d){return (length(d)==10)? d " 00:00" : d}
 function pct(a,b){return (b>0)? sprintf("%.0f%%",100*a/b) : "n/a"}
 function ext(s){return (s=="human-reviewer"||s=="other-agent"||s=="ci"||s=="production")}
-FILENAME==T { d=trim($2); if(!isrow(d)||d<since) next
+FILENAME==T { d=trim($2); if(!isrow(d)||at(d)<since) next
   nt++; ty=trim($4); tk=num($6); task=trim($3); key[task]=1
   tcount[ty]++; if(tk>=0){tsum[ty]+=tk; tall+=tk; tokd[task]+=tk; tk_n++} else unk++
   cl+=trim($7); rg+=trim($8)
@@ -28,20 +37,20 @@ FILENAME==T { d=trim($2); if(!isrow(d)||d<since) next
   ids[task]=ids[task] " " trim($9)
   n=split(trim($9),a,/[ ,]+/); for(i=1;i<=n;i++) if(a[i] ~ /^[A-Za-z]+-[0-9]+$/){loaded[a[i]]++; loadedTasks++}
   next }
-FILENAME==P { d=trim($2); if(!isrow(d)||d<since) next
+FILENAME==P { d=trim($2); if(!isrow(d)||at(d)<since) next
   ph=trim($4); tk=num($5); fr=num($6); why=trim($7); task=trim($3)
   np++; if(tk>=0){psum[ph]+=tk; pall+=tk; ptask[task]+=tk; if(ph=="rework") rw+=tk}
   if(fr>=0){frsum+=fr; frtask[task]+=fr}
   if(why!="" && why!="-"){cause[why]++; causeTok[why]+=(tk>0?tk:0)}
   next }
-FILENAME==F { d=trim($2); if(!isrow(d)||d<since) next
+FILENAME==F { d=trim($2); if(!isrow(d)||at(d)<since) next
   nf++; task=trim($3); sev=trim($4); fb=trim($5); st=trim($6); sh=trim($7); id=trim($8)
   by[fb]++; if(st=="true"){tr++; byTrue[fb]++; sevc[sev]++; if(ext(fb)){esc++; if(sh!="" && sh!="-") miss[sh]++}}
   else if(st=="false-positive"){fp++; byFP[fb]++} else wv++
   if(id!="" && id!="-" && st=="true"){hit[id]++; if((" " ids[task] " ") !~ ("[ ,]" id "[ ,]")) notloaded[id]++; hitN++}
   next }
 END{
- print "# Metrics" (since!="0000-00-00" ? " since " since : "")
+ print "# Metrics" (since!="0000-00-00 00:00" ? " since " since : "")
  print ""
  print "## Tokens by task type"
  if(nt==0) print "No token-ledger rows. Log each task with scripts/ledger-append.sh."

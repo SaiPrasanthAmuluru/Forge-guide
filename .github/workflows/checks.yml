@@ -516,6 +516,19 @@ jobs:
             [ -z "$(printf '{"tool_input":{"command":"%s"}}' "$c" | "$G")" ] || { echo "gated wrongly: $c"; exit 1; }; done
           echo "D1/D2 ok"
 
+      - name: report-metrics filters ledger rows by date and time
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE/scripts"; st="$(mktemp -d)"; mkdir -p "$st/logs"; export FORGE_STATE="$st"
+          printf '| Date | Task | Type | Mode | Tokens | Read | Changed | Rows | Notes |\n|---|---|---|---|---|---|---|---|---|\n' > "$st/logs/token-ledger.md"
+          printf '| 2026-12-01 | old | bug-fix | strict | 1000 | 1 | 1 | - | - |\n| 2026-12-13 09:00 | morning | bug-fix | strict | 2000 | 1 | 1 | - | - |\n| 2026-12-13 15:30 | afternoon | review | strict | 4000 | 1 | 1 | - | - |\n' >> "$st/logs/token-ledger.md"
+          all="$("$R/report-metrics.sh" 2>/dev/null)"; aft="$("$R/report-metrics.sh" --since "2026-12-13 12:00" 2>/dev/null)"; day="$("$R/report-metrics.sh" 2026-12-13 2>/dev/null)"
+          printf '%s\n' "$all" | grep -q '^3 task rows' || { echo "all rows not counted"; printf '%s\n' "$all"; exit 1; }
+          printf '%s\n' "$day" | grep -q '^2 task rows' || { echo "day filter"; printf '%s\n' "$day"; exit 1; }
+          printf '%s\n' "$aft" | grep -q '^1 task rows' || { echo "time filter"; printf '%s\n' "$aft"; exit 1; }
+          set +e; "$R/report-metrics.sh" --since yesterday >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 2 ]
+          echo "D4 ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

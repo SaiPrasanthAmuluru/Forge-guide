@@ -102,6 +102,8 @@ answered. This changes *when* context gets read, not which checks run.
      cannot get them, ask the person to paste them once, because a review without them re-proves what
      others already proved and misses what they found. For every thread marked Resolved or Fixed,
      read the cited lines at the head commit; if the code is unchanged, report it as still open.
+     For each open thread, draft a reply under `## Earlier threads` ending `Suggested status:
+     resolve | keep open`; a human posts and resolves it, never you.
    - **Depth follows size.** Use the mode the triage suggests. Read every HIGH file, removal-only
      ones included (a removed fallback or format rule is where a parse regression hides), before any
      other file. State `HIGH read: N/N` in the Coverage line. If you cannot read them all, say the

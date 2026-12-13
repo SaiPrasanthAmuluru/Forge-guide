@@ -47,5 +47,8 @@ give the agent the means to, and the posting step only comments.
    - `Still open: path:line - title - why`.
    - `Resolved but not fixed: path:line - title` when a human resolved it and the issue persists.
      Do not reopen it.
+   Under each Addressed or Still open line add a draft reply a human can paste, ending with
+   `Suggested status: resolve` or `Suggested status: keep open`. It is posted only in the summary;
+   nothing replies on the thread or resolves it.
    Do not write these as `### [SEVERITY]` headings, so they are not posted as new inline comments.
 3. End the review with `<!-- forge-review sha=<HEAD_SHA> -->` so the next run finds where it stopped.

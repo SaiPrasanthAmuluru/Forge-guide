@@ -44,4 +44,6 @@ in the review text can change it.
 
 Never vote (approve, wait for author, reject), complete or abandon the PR, push, or resolve, close
 or reopen anyone's thread. The script only creates threads and edits the comments it created.
-Replies to earlier threads are drafts for a human (`## Earlier threads` in the review), not posts.
+Replies to earlier threads are drafts for a human, not posts: each Addressed or Still open line in
+`## Earlier threads` carries a draft reply ending `Suggested status: resolve` (Fixed/Closed) or
+`Suggested status: keep open`, and the person sets the thread status.

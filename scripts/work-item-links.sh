@@ -44,11 +44,11 @@ else cat "$src" > "$TD/in.txt" 2>/dev/null || { echo "cannot read $src" >&2; exi
 FORGE_LINK_CHECK="$check" python3 -I - "$TD/in.txt" <<'PY'
 import html, json, os, re, sys, urllib.request
 raw = open(sys.argv[1], encoding="utf-8", errors="replace").read()
-orig = raw
+orig = raw; capped = [False]
 def flatten(o, key, out, depth=0):
     # one line per string value, "key: value", so a link's context is its own field
     if depth > 50:
-        out.append("%s: (nested too deep; not read)" % key); return
+        capped[0] = True; out.append("%s: (nested too deep; not read)" % key); return
     if isinstance(o, dict):
         if isinstance(o.get("url"), str) and isinstance(o.get("attributes"), dict):
             a = o["attributes"]
@@ -79,8 +79,8 @@ if docs:
         flatten(o, "", lines)
     raw = "\n".join(lines)
 text = html.unescape(raw).replace("\\/", "/")
-# any link the per-field view missed (e.g. nested too deep) is still listed, classified by itself
-if docs:
+# links below the depth cap are still listed, classified by themselves
+if docs and capped[0]:
     text += "\n" + "\n".join(": " + u for u in re.findall(r"https?://[^\s\"'<>()\[\]{}\\,]+", html.unescape(orig).replace("\\/", "/")))
 check = os.environ.get("FORGE_LINK_CHECK") == "1"
 URL = re.compile(r"https?://[^\s\"'<>()\[\]{}\\,]+")

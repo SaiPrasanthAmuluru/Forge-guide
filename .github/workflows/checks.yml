@@ -227,14 +227,29 @@ jobs:
       - name: Playbook index works
         run: scripts/playbook.sh stacks
 
-      - name: Verdict check catches a softened verdict
+      - name: Verdict check catches softened verdicts, unparsable findings and bad waivers
         run: |
           set -e
-          t="$(mktemp -d)"
-          printf 'Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all\n\n### [HIGH] Correctness - a:1\nx\n\nVerdict: Approve with comments\n' > "$t/soft.md"
-          printf 'Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all\n\n### [HIGH] Correctness - a:1\nx\n\nVerdict: Request changes\n' > "$t/ok.md"
-          if scripts/verdict-check.sh "$t/soft.md"; then echo "softened verdict not caught"; exit 1; fi
-          scripts/verdict-check.sh "$t/ok.md"
+          V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"; W="$GITHUB_WORKSPACE/scripts/waive.sh"; t="$(mktemp -d)"; cd "$t"
+          H='Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all'
+          want() { e="$1"; shift; set +e; "$V" "$@" > out.txt 2>&1; r=$?; set -e; [ "$r" = "$e" ] || { echo "want $e got $r for $*"; cat out.txt; exit 1; }; }
+          printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Approve\n\nNote: authors may request changes later.\n' "$H" > a.md; want 1 a.md
+          printf '%s\n\n**[HIGH] Race - a:3**\n\nVerdict: Approve\n' "$H" > b.md; want 1 b.md
+          printf '%s\n\n- [MEDIUM] a:4 - leak -> fix\n\nVerdict: Approve with comments\n' "$H" > c.md; want 1 c.md
+          printf '%s\n\n| [HIGH] | a:5 |\n\n| HIGH | 1 |\n\nVerdict: Approve\n' "$H" > d.md; want 1 d.md
+          printf '%s\n\nThe [HIGH] issue above.\n\nVerdict: Approve\n' "$H" > e.md; want 2 e.md
+          printf '%s\n\nVerdict: Approve\nVerdict: Request changes\n' "$H" > f.md; want 1 f.md
+          printf '%s\n\n## Verdict\n\nApprove\n' "$H" > g.md; want 2 g.md
+          printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Request changes\n' "$H" > ok.md; want 0 ok.md
+          printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Approve with comments\n' "$H" > soft.md; want 1 soft.md
+          printf '{"verdict":"Request changes","findings":[]}' > ok.json; want 1 ok.md; rm ok.json
+          id="$("$W" add --file src/a.c --title leak --reason known --log s.md)"; [ "$id" = W-001 ]
+          old="$("$W" add --file src/a.c --title leak --reason old --expires 2020-01-01 --log s.md)"
+          printf '%s\n\n[MEDIUM] src/a.c:4 - leak -> fix waiver: W-009\n\nVerdict: Approve with comments\n' "$H" > w.md
+          want 1 w.md --suppressions s.md
+          sed "s/W-009/$id/" w.md > w1.md; want 0 w1.md --suppressions s.md
+          sed "s/W-009/$old/" w.md > w2.md; want 1 w2.md --suppressions s.md
+          want 2 ok.md --waived 1
 
       - name: review-prep runs all scans in one command
         run: |

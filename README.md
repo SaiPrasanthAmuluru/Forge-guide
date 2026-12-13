@@ -209,7 +209,8 @@ Forge-guide/
 │   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
 │   ├── review-poll.sh        # on a schedule: review new open PRs on this machine, save the reviews (no posting unless --post)
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
-│   ├── verdict-check.sh      # fails when a review verdict is softer than its findings (gate arithmetic)
+│   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
+│   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites
 │   ├── drift-check.sh
 │   ├── verify-spec.sh        # fails until criteria, final-check and an independent verdict are recorded
 │   ├── final-check.sh        # typos, whitespace, debug leftovers on the lines a change adds (before handoff)

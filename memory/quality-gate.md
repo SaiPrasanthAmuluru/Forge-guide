@@ -92,10 +92,10 @@ that a CRITICAL/HIGH in a high-risk area can be missed - that is the trade, not 
 - **Fewer, well-justified findings beat padding.** Don't flag idiomatic patterns as
   violations. Don't run a linter to confirm a lint-catchable issue. If unsure, Low
   confidence rather than asserted fact.
-- **Suppression (MEDIUM only).** Inline marker
-  `// forge-guide-ignore: <RULE-ID> reason: <short justification>` plus an entry in
-  `logs/suppressions.md` (rule, file:line, reason, date). CRITICAL and HIGH are never
-  suppressible.
+- **Suppression (MEDIUM only).** `scripts/waive.sh add` records it in `logs/suppressions.md`
+  (file, finding title, reason, expiry) and prints an id; the finding carries `waiver: W-xxx`.
+  `verdict-check.sh` counts it only when id, file and title match and it has not expired.
+  CRITICAL and HIGH are never suppressible.
 
 ## Mandatory checks (never conditional on being asked)
 

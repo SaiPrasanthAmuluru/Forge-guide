@@ -1,10 +1,8 @@
-
 # Suppressions
 
-Append-only audit trail for waived MEDIUM findings (see `memory/quality-gate.md` -
-Suppression). CRITICAL and HIGH findings can never be waived and never appear here.
+Waivers for MEDIUM findings, written by `scripts/waive.sh`. CRITICAL and HIGH are never waived.
+A finding is waived only when it carries `waiver: <id>` and the row below matches its file and
+title and has not expired (`scripts/verdict-check.sh` checks this).
 
-Each entry: rule ID, file:line, reason, date.
-
-| Rule ID | File:line | Reason | Date |
-|---------|-----------|--------|------|
+| Waiver | File | Finding title | Reason | Added | Expires |
+|--------|------|---------------|--------|-------|---------|

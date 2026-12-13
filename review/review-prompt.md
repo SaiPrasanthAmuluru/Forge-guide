@@ -288,8 +288,11 @@ Also here: hygiene (a log line inside per-request code that omits the request id
 Keep these terse and clearly separated from the graded findings above - they don't count
 toward the severity table or the verdict.
 
-End with a **Summary**: counts per severity, a verdict, and - if the diff was too large to
-fully cover - which files weren't reached and why.
+End with a **Summary**: counts per severity, which files weren't reached and why (if any), then
+the verdict on its own line, once: `Verdict: Request changes | Approve | Approve with comments |
+No blocking findings | No findings from this author pass`. Last, every finding as JSON in one
+comment: `<!-- forge-review-json {"verdict":"...","findings":[{"severity":"HIGH","file":"a/b.ext",
+"line":12,"title":"<heading text before the location>","waiver":null}]} -->` (no `-->` inside).
 
 **The verdict must follow mechanically from `memory/quality-gate.md`'s gate table, not be a
 separate holistic judgment.** Any CRITICAL, any HIGH, or any un-waived MEDIUM means the
@@ -297,8 +300,7 @@ verdict is **Request changes** - regardless of how solid the rest of the diff is
 regardless of the finding's Confidence level (a Medium- or Low-confidence HIGH is still a
 hard fail; confidence affects how the finding is worded, not whether the gate applies).
 "Approve with comments" is only valid when every open finding is LOW/NIT, or every
-CRITICAL/HIGH/MEDIUM finding has an actual suppression entry in `logs/suppressions.md` this
-run can point to. Never let a strong overall impression of the diff soften the verdict
+MEDIUM finding carries `waiver: W-xxx` from `scripts/waive.sh` (CRITICAL/HIGH: never). Never let a strong overall impression of the diff soften the verdict
 below what the finding severities mechanically require - say the positive things in the
 summary narrative, but the verdict field itself is arithmetic, not a vibe. With a shell, run
 `scripts/verdict-check.sh <draft>` on the finished review before sending it (CI runs it on

@@ -110,6 +110,9 @@ jobs:
           if ! grep -m1 . review.md | grep -q '^Reviewed:'; then
             echo "the review output has no 'Reviewed:' header; nothing is posted"; head -c 2000 review.md; exit 1
           fi
+          # The findings sidecar verdict-check compares against the text (review.json beside review.md).
+          awk '/<!-- forge-review-json/{f=1; sub(/.*<!-- forge-review-json/,"")} f{ if (/-->/) { sub(/-->.*/,""); print; exit } print }' review.md > review.json
+          [ -s review.json ] || rm -f review.json
 
       - name: Check the verdict and post
         env:

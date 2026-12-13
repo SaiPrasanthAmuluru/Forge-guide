@@ -67,13 +67,13 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
 3. Re-run `scripts/impact.sh <base>` and `scripts/reuse-scan.sh <base>` on your own diff and put
    anything new into the spec.
 4. Run `scripts/final-check.sh --local` and fix everything it prints (spelling, whitespace, leftover
-   debug code, on your added lines); record `final-check: clean`. Then run the independent pass
+   debug code, on your added lines); `verify-spec.sh` re-runs it. Then run the independent pass
    yourself - do not wait to be asked: use the Mode in effect (the lower of the Mode line and the triage suggestion; any HIGH-risk file
    makes it strict): `strict` the whole diff, `standard` when over 300 changed lines, `fast` may
    record `skipped: fast`. Use a fresh-context reviewer (a
    subagent, another session or a human); fix every CRITICAL, HIGH and un-waived MEDIUM, re-run it
-   on the fix, and record `verdict: ...` in `verification.md` (`scripts/verify-spec.sh` fails until
-   both are recorded). A same-context review is an "author pass, not independent" and can't approve.
+   on the fix, save its output as the spec's `review.md` and record `verdict: ...` in `verification.md`
+   (`scripts/verify-spec.sh` re-checks both and fails until they pass). A same-context review is an "author pass, not independent" and can't approve.
    Whether to open a PR is the developer's call: never create one yourself; say the change is
    ready for review and stop.
 5. Keep the developer in control (`memory/constitution.md`: Developer control, Fit the code as

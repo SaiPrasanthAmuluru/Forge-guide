@@ -212,7 +212,7 @@ Forge-guide/
 │   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
 │   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites
 │   ├── drift-check.sh
-│   ├── verify-spec.sh        # fails until criteria, final-check and an independent verdict are recorded
+│   ├── verify-spec.sh        # fails until criteria pass; re-runs final-check and verdict-check itself, writes a stamp
 │   ├── final-check.sh        # typos, whitespace, debug leftovers on the lines a change adds (before handoff)
 │   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, pins, size budget
 │   ├── check-pins.sh         # every release pin names a tag that exists on the remote

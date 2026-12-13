@@ -1,78 +1,157 @@
 #!/usr/bin/env bash
-# verify-spec.sh
+# verify-spec.sh - the gate before a spec is marked done.
 #
-# Basic verification-loop gate: confirms every acceptance criterion in a spec's
-# verification.md has been explicitly marked PASS before the spec can be considered
-# done. This is intentionally dumb (checkbox/PASS-FAIL parsing, not test execution) -
-# it's a guardrail against "it compiles" being mistaken for "it's verified", not a
-# replacement for actually running tests.
+# Checks verification.md and spec.md, and runs the mechanical checks itself instead of trusting
+# what was typed:
+#   * every criterion checked, none marked FAIL (result fields only, not headings or prose)
+#   * no template placeholders left in spec.md, no open [NEEDS CLARIFICATION] question
+#   * scripts/final-check.sh run now on the change (committed since <base>, plus uncommitted work)
+#   * the independent pass: verification.md's "verdict:" field must match the saved review
+#     (<spec>/review.md, or the path in a "review:" field) and scripts/verdict-check.sh must pass
+#     on it. "skipped: fast" counts only when the effective Mode is fast.
+# On success it writes <spec>/.verify-stamp (head, hash of the uncommitted diff, results).
 #
-# Usage: ./scripts/verify-spec.sh specs/00X-feature-name/
+# Usage: scripts/verify-spec.sh <spec-dir> [--base <rev>]
+#   --base  where the change starts; default the merge-base with origin/HEAD, main or master.
+# Effective Mode: the "Mode:" line of the project's AGENTS.md (else the toolkit's), lowered to
+# diff-scope.sh's suggestion for base...HEAD, and strict when it lists a HIGH-risk file - the
+# same rule as AGENTS.md step 4.
+# Run it inside the project's git checkout. Bash 3.2 / BSD safe.
 
-set -euo pipefail
-
-SPEC_DIR="${1:?Usage: verify-spec.sh specs/00X-feature-name/}"
-VERIFICATION_FILE="${SPEC_DIR%/}/verification.md"
-
-if [ ! -f "$VERIFICATION_FILE" ]; then
-  echo "No verification.md found at $VERIFICATION_FILE"
+set -u
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SPEC_DIR=""; base=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --base) base="${2:-}"; shift 2 ;;
+    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) SPEC_DIR="$1"; shift ;;
+  esac
+done
+[ -n "$SPEC_DIR" ] || { echo "Usage: verify-spec.sh specs/00X-feature-name/ [--base <rev>]" >&2; exit 2; }
+SPEC_DIR="${SPEC_DIR%/}"
+VF="$SPEC_DIR/verification.md"; SF="$SPEC_DIR/spec.md"
+if [ ! -f "$VF" ]; then
+  echo "No verification.md found at $VF"
   echo "Copy specs/template/verification.md into $SPEC_DIR first."
   exit 1
 fi
+TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
+problems=0
+say() { echo "  $*"; problems=1; }
 
-TOTAL=$(grep -c '^\s*- \[' "$VERIFICATION_FILE" || true)
-UNCHECKED=$(grep -c '^\s*- \[ \]' "$VERIFICATION_FILE" || true)
-FAILS=$(grep -ci 'FAIL' "$VERIFICATION_FILE" || true)
+# A result field: "final-check: x" / "verdict: x" at the start of a line or after a list checkbox.
+field() { sed -nE "s/^[[:space:]]*(- \[[ xX]\][[:space:]]+)?$1:[[:space:]]*(.*)$/\\2/p" "$VF" | sed -E 's/[[:space:]]+$//' | head -n 1; }
 
-SPEC_FILE="${SPEC_DIR%/}/spec.md"
-MAP_MISSING=0
-if [ -f "$SPEC_FILE" ] && grep -q 'Map consulted:\*\* <' "$SPEC_FILE"; then MAP_MISSING=1; fi
-SCANS_MISSING=0
-CONF_MISSING=0
-if [ -f "$SPEC_FILE" ] && grep -q '^<high | medium | low' "$SPEC_FILE"; then CONF_MISSING=1; fi
-if [ -f "$SPEC_FILE" ] && grep -Eq '(Impact|Reuse) scan:\*\* <' "$SPEC_FILE"; then SCANS_MISSING=1; fi
-
-FC_MISSING=0; IND_MISSING=0
-if ! grep -Eqi 'final-check: *(clean|findings fixed)' "$VERIFICATION_FILE"; then FC_MISSING=1; fi
-if ! grep -Eqi 'verdict: *(approve|no blocking|no findings)|skipped: *fast' "$VERIFICATION_FILE"; then IND_MISSING=1; fi
+TOTAL=$(grep -cE '^[[:space:]]*- \[' "$VF" || true)
+UNCHECKED=$(grep -cE '^[[:space:]]*- \[ \]' "$VF" || true)
+# FAIL counts only as a result on a criterion line ("- PASS", "- FAIL"), never the PASS/FAIL placeholder.
+FAILS=$(grep -E '^[[:space:]]*- \[' "$VF" | sed 's#PASS/FAIL##g' | grep -cE '(^|[^A-Za-z])FAIL([^A-Za-z]|$)' || true)
 
 echo "== verify-spec: $SPEC_DIR =="
 echo "  Total criteria/items: $TOTAL"
 echo "  Unchecked:            $UNCHECKED"
 echo "  Marked FAIL:          $FAILS"
+[ "$UNCHECKED" -gt 0 ] && problems=1
+[ "$FAILS" -gt 0 ] && problems=1
 
-if [ "$MAP_MISSING" -eq 1 ]; then
-  echo "  spec.md: 'Map consulted' is still the template placeholder - read context/base-snapshot.md"
-  echo "  (build it with skills/build-context.md if missing) and record which rows were used."
+if [ -f "$SF" ]; then
+  grep -q 'Map consulted:\*\* <' "$SF" && say "spec.md: 'Map consulted' is still the template placeholder - read context/base-snapshot.md
+  (build it with skills/build-context.md if missing) and record which rows were used."
+  grep -Eq '(Impact|Reuse) scan:\*\* <' "$SF" && say "spec.md: 'Impact scan' and/or 'Reuse scan' is still the template placeholder - run
+  scripts/impact.sh and scripts/reuse-scan.sh and record what they showed (or 'n/a - <reason>')."
+  grep -q '^<high | medium | low' "$SF" && say "spec.md: 'Context confidence' is still the template placeholder - state high/medium/low,
+  what was read, and what was not verified."
+  # Open questions are table rows or list items; prose that mentions the marker does not count.
+  nc="$(grep -nE '^[[:space:]]*(\||[-*] |[0-9]+\. ).*\[NEEDS CLARIFICATION\]' "$SF" | cut -c1-110)"
+  [ -n "$nc" ] && say "spec.md: unresolved [NEEDS CLARIFICATION] - answer it, then remove the marker:
+$(printf '%s\n' "$nc" | sed 's/^/    /')"
 fi
 
-if [ "$SCANS_MISSING" -eq 1 ]; then
-  echo "  spec.md: 'Impact scan' and/or 'Reuse scan' is still the template placeholder - run"
-  echo "  scripts/impact.sh and scripts/reuse-scan.sh and record what they showed (or write"
-  echo "  'n/a - <reason>' for a change with no declarations, e.g. a comment or string fix)."
+# ---- the change: base and effective Mode
+git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "  Run this inside the project's git checkout." >&2; exit 2; }
+ROOT="$(git rev-parse --show-toplevel)"
+if [ -z "$base" ]; then
+  for r in origin/HEAD main master; do
+    if git rev-parse -q --verify "$r^{commit}" >/dev/null 2>&1; then base="$(git merge-base HEAD "$r" 2>/dev/null || true)"; [ -n "$base" ] && break; fi
+  done
 fi
-
-if [ "$CONF_MISSING" -eq 1 ]; then
-  echo "  spec.md: 'Context confidence' is still the template placeholder - state high/medium/low,"
-  echo "  what was read, and what was not verified (the developer sees this at handoff)."
+mode_of() { sed -nE 's/^Mode:[[:space:]]*(strict|standard|fast).*/\1/p' "$1" 2>/dev/null | head -n 1; }
+mode="$(mode_of "$ROOT/AGENTS.md")"; [ -n "$mode" ] || mode="$(mode_of "$here/AGENTS.md")"; [ -n "$mode" ] || mode=strict
+rank() { case "$1" in fast) echo 1 ;; standard) echo 2 ;; *) echo 3 ;; esac; }
+if [ -n "$base" ]; then
+  ds="$(cd "$ROOT" && "$here/scripts/diff-scope.sh" "$base" HEAD 2>/dev/null)"
+  sug="$(printf '%s\n' "$ds" | sed -nE 's/^suggested mode: (strict|standard|fast).*/\1/p' | head -n 1)"
+  if [ -n "$sug" ] && [ "$(rank "$sug")" -lt "$(rank "$mode")" ]; then mode="$sug"; fi
+  printf '%s\n' "$ds" | grep -qE '^HIGH +\+[0-9]' && mode=strict   # AGENTS.md: any HIGH-risk file makes it strict
 fi
+echo "  Effective mode:       $mode${base:+   (base $(git rev-parse --short "$base"))}"
 
-if [ "$FC_MISSING" -eq 1 ]; then
-  echo "  verification.md: no 'final-check: clean' result - run scripts/final-check.sh --local, fix what it"
-  echo "  prints, and record the result. A run that says the spell check did not run is not a pass."
+# ---- final-check, run now
+fc="clean"; fcout=""
+run_fc() {
+  out="$(cd "$ROOT" && "$here/scripts/final-check.sh" "$@" 2>&1)"; rc=$?
+  fcout="$fcout$out
+"
+  case "$rc" in 0) ;; 3) [ "$fc" = clean ] && fc="spell check not run" ;; *) fc="findings" ;; esac
+}
+[ -n "$base" ] && run_fc "$base" HEAD
+[ -n "$(git status --porcelain --untracked-files=normal 2>/dev/null)" ] && run_fc --local
+if [ -z "$base" ] && [ -z "$(git status --porcelain 2>/dev/null)" ]; then
+  fc="not run"; say "final-check: no base found and nothing uncommitted - pass --base <rev> so the change can be checked."
 fi
+case "$fc" in
+  clean) echo "  final-check:          clean (run now)" ;;
+  "not run") ;;
+  *) say "final-check: $fc - fix what it prints (a run without the spell check is not a pass):"
+     printf '%s' "$fcout" | grep -vE '^(==|added lines checked|$)' | head -20 | sed 's/^/    /' ;;
+esac
 
-if [ "$IND_MISSING" -eq 1 ]; then
-  echo "  verification.md: no independent-pass verdict - run a fresh-context reviewer on the diff and record"
-  echo "  'verdict: Approve' or 'verdict: No blocking findings'. A Request changes verdict means fix, then run"
-  echo "  the reviewer again; 'skipped: fast' only when Mode is fast and the change is small."
-fi
-
-if [ "$FC_MISSING" -eq 1 ] || [ "$IND_MISSING" -eq 1 ] || [ "$UNCHECKED" -gt 0 ] || [ "$CONF_MISSING" -eq 1 ] || [ "$FAILS" -gt 0 ] || [ "$MAP_MISSING" -eq 1 ] || [ "$SCANS_MISSING" -eq 1 ]; then
-  echo ""
-  echo "NOT VERIFIED - resolve unchecked items and FAILs before marking spec.md done."
-  exit 1
+# ---- independent pass
+verdict="$(field verdict)"; skipped="$(field skipped)"
+case "$verdict" in '<'*) verdict="" ;; esac
+rv="$(field review)"; review=""
+if [ -n "$rv" ]; then
+  for c in "$SPEC_DIR/$rv" "$ROOT/$rv" "$rv"; do [ -f "$c" ] && { review="$c"; break; }; done
+  [ -n "$review" ] || say "verification.md: review: $rv - file not found."
+elif [ -f "$SPEC_DIR/review.md" ]; then review="$SPEC_DIR/review.md"; fi
+vc="none"
+if [ -n "$verdict" ]; then
+  if [ -z "$review" ]; then
+    say "verification.md: 'verdict: $verdict' but no saved review - save the reviewer's output as $SPEC_DIR/review.md
+  (or name it in a 'review:' field) so verdict-check.sh can confirm it."
+  else
+    rvv="$(sed -nE 's/^[*_[:space:]]*Verdict[*_]*:[*_[:space:]]*([^*_]*).*/\1/p' "$review" | sed -E 's/[[:space:]]+$//' | head -n 1)"
+    out="$("$here/scripts/verdict-check.sh" "$review" 2>&1)"; rc=$?
+    lv="$(printf '%s' "$verdict" | tr 'A-Z' 'a-z')"; lr="$(printf '%s' "$rvv" | tr 'A-Z' 'a-z')"
+    if [ "$rc" != 0 ]; then say "verdict-check on $review failed (exit $rc):"; printf '%s\n' "$out" | head -8 | sed 's/^/    /'
+    elif [ "${lr#"$lv"}" = "$lr" ] && [ "${lv#"$lr"}" = "$lv" ]; then say "verification.md says 'verdict: $verdict' but the review says 'Verdict: $rvv'."
+    else
+      case "$lr" in
+        approve*|"no blocking"*) vc="$rvv" ;;
+        *) say "independent pass: the review says '$rvv' - fix the findings and run the reviewer again." ;;
+      esac
+    fi
+  fi
+elif [ -n "$skipped" ]; then
+  case "$skipped" in
+    fast*) if [ "$mode" = fast ]; then vc="skipped: fast"
+           else say "verification.md: 'skipped: fast' but the effective Mode is $mode - run the independent pass."; fi ;;
+    *) say "verification.md: 'skipped: $skipped' is not a valid skip." ;;
+  esac
 else
-  echo ""
-  echo "All criteria checked, no FAILs found. Spec can be marked done."
+  say "verification.md: no independent-pass verdict - run a fresh-context reviewer on the diff, save its output as
+  $SPEC_DIR/review.md and record 'verdict: Approve' or 'verdict: No blocking findings'."
 fi
+[ "$vc" != none ] && echo "  independent pass:     $vc"
+
+if [ "$problems" = 1 ]; then
+  echo ""
+  echo "NOT VERIFIED - resolve the items above before marking spec.md done."
+  exit 1
+fi
+dh="$(git diff HEAD 2>/dev/null | git hash-object --stdin)"
+{ echo "head: $(git rev-parse HEAD)"; echo "uncommitted-diff: $dh"; echo "base: ${base:-none}"; echo "mode: $mode"
+  echo "final-check: $fc"; echo "independent: $vc"; echo "date: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$SPEC_DIR/.verify-stamp"
+echo ""
+echo "All criteria checked, checks run now are clean. Spec can be marked done. (stamp: $SPEC_DIR/.verify-stamp)"

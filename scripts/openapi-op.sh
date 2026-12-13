@@ -12,10 +12,11 @@
 #   list          one line per operation: METHOD /path  operationId  summary (filter: a substring)
 #   show          the operation's parameters, request body and responses as JSON, with local
 #                 "$ref"s ("#/...") expanded; a cycle or a ref deeper than 12 levels is left as
-#                 {"$ref": ..., "note": "cycle" | "depth"}; a remote ref is left and listed.
+#                 {"$ref": ..., "note": "cycle" | "depth"}; a remote ref is left and listed;
+#                 expansion stops after 20000 nodes (FORGE_OPENAPI_MAX_NODES) and says so.
 # Read-only apart from the cache. Needs python3 (and curl for a URL). Exit 2 usage, 3 not found.
 set -u
-[ "$#" -ge 2 ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 2 ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "needs python3" >&2; exit 2; }
 src="$1"; shift; refresh=0
 args=""; for a in "$@"; do [ "$a" = --refresh ] && refresh=1 && continue; args="$args$a
@@ -76,7 +77,7 @@ if not hit and " " in want:
 if not hit:
     print("no operation %r; try: list" % want, file=sys.stderr); sys.exit(3)
 m, p, op, item = hit[0]
-remote = set()
+remote = set(); budget = [int(os.environ.get("FORGE_OPENAPI_MAX_NODES", "20000"))]
 def resolve(ref):
     node = doc
     for part in ref[2:].split("/"):
@@ -89,6 +90,9 @@ def resolve(ref):
             return None
     return node
 def expand(n, stack):
+    budget[0] -= 1
+    if budget[0] < 0:
+        return {"note": "expansion stopped: node limit reached"}
     if isinstance(n, list):
         return [expand(x, stack) for x in n]
     if not isinstance(n, dict):
@@ -121,5 +125,7 @@ result = {
 }
 if remote:
     result["unresolvedRemoteRefs"] = sorted(remote)
-print(json.dumps({k: v for k, v in result.items() if v is not None}, indent=2))
+if budget[0] < 0:
+    result["truncated"] = "schema expansion stopped at the node limit (FORGE_OPENAPI_MAX_NODES)"
+print(json.dumps({k: v for k, v in result.items() if v is not None}, indent=2, default=str))
 PY

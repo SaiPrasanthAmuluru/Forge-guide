@@ -586,6 +586,10 @@ jobs:
           assert o["properties"]["parent"]["note"]=="cycle"
           assert d["unresolvedRemoteRefs"]==["other.json#/X"]'
           "$X" api.json show "POST /orders" | grep -q '"operationId": "createOrder"'
+          python3 -c 'import json; d={"paths":{"/x":{"get":{"operationId":"x","responses":{"200":{"$ref":"#/c/S0"}}}}},"c":{}}
+          for i in range(30): d["c"]["S%d"%i]={"a":{"$ref":"#/c/S%d"%(i+1)},"b":{"$ref":"#/c/S%d"%(i+1)}}
+          d["c"]["S30"]={"type":"string"}; json.dump(d,open("bomb.json","w"))'
+          FORGE_OPENAPI_MAX_NODES=500 timeout 20 "$X" bomb.json show x | grep -q '"truncated"'
           set +e; "$X" api.json show nope 2>/dev/null; rc=$?; set -e; [ "$rc" = 3 ]
           echo '{"x":1}' > bad.json; set +e; "$X" bad.json list 2>/dev/null; rc=$?; set -e; [ "$rc" != 0 ]
           mkdir srv; cp api.json srv/; (cd srv && exec python3 -u -m http.server 0 --bind 127.0.0.1 > ../srv.log 2>&1) & srv=$!

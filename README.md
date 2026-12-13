@@ -211,6 +211,7 @@ Forge-guide/
 │   ├── pr-since-review.sh    # since Forge's last review of a PR: head, rebased?, files changed, its open threads
 │   ├── review-poll.sh        # on a schedule: review new open PRs on this machine, save the reviews (no posting unless --post)
 │   ├── review-post-ado.sh    # post a review on an Azure DevOps PR: threads on changed lines, one summary thread, never votes
+│   ├── review-split.sh       # opt-in for very large PRs: shards by module, merges the shards' findings to the worst verdict
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
 │   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
 │   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites

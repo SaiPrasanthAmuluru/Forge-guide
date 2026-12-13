@@ -582,6 +582,25 @@ jobs:
           set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-25 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ]
           echo "C3 ok"
 
+      - name: review-split shards by module and merges sidecars to the worst verdict
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/review-split.sh"; V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          echo a > r.txt; git add .; git commit -qm b
+          for m in app/one app/two lib/core; do mkdir -p "$m"; for i in 1 2 3; do printf 'x\ny\n' > "$m/f$i.txt"; done; done
+          mkdir -p app/auth; printf 'x\n' > app/auth/login.txt; git add .; git commit -qm h
+          X_OUT="$("$X" plan HEAD~1 HEAD --files 4)"; printf '%s\n' "$X_OUT"
+          [ "$(printf '%s\n' "$X_OUT" | grep -c '^shard')" -ge 3 ]
+          printf '%s\n' "$X_OUT" | head -1 | grep -q 'app/auth/login.txt' || { echo "HIGH module not first"; exit 1; }
+          [ "$(printf '%s\n' "$X_OUT" | tr ' ' '\n' | grep -c '\.txt$')" = 10 ] || { echo "files lost or repeated"; exit 1; }
+          printf '{"verdict":"Approve","findings":[{"severity":"LOW","file":"app/one/f1.txt","line":1,"title":"Nit","waiver":null}]}' > s1.json
+          printf '{"verdict":"Request changes","findings":[{"severity":"HIGH","file":"lib/core/f2.txt","line":2,"title":"Race","waiver":null},{"severity":"LOW","file":"APP/one/f1.txt","line":1,"title":"nit","waiver":null}]}' > s2.json
+          "$X" merge out.md s1.json s2.json --base a --head b
+          jq -e '.verdict == "Request changes" and (.findings|length) == 2' out.json >/dev/null
+          "$V" out.md
+          echo "C4 ok"
+
       - name: review-prep runs all scans in one command
         run: |
           set -e

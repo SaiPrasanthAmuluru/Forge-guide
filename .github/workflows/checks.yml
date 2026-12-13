@@ -571,6 +571,17 @@ jobs:
           [ "$rc" = 1 ] && echo "$out" | grep -q 'VPN' || { echo "$out"; exit 1; }
           echo "C2 ok"
 
+      - name: pr-watch runs only inside its --hours and --days window
+        run: |
+          set -e
+          W="$GITHUB_WORKSPACE/scripts/pr-watch.sh"; t="$(mktemp -d)"; export FORGE_STATE_HOME="$t"
+          FORGE_WATCH_NOW="09 3" "$W" --hours 10-20 --days 1-5; [ ! -e "$t/watch" ] || { echo "ran outside the hours"; exit 1; }
+          FORGE_WATCH_NOW="12 6" "$W" --hours 10-20 --days 1-5; [ ! -e "$t/watch" ] || { echo "ran on a weekend"; exit 1; }
+          set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-20 --days 1-5 2>err.txt; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'watch-repos.txt' err.txt || { echo "did not run inside the window ($rc)"; cat err.txt; exit 1; }
+          set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-25 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ]
+          echo "C3 ok"
+
       - name: review-prep runs all scans in one command
         run: |
           set -e

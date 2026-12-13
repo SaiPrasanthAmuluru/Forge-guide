@@ -31,14 +31,27 @@ TESTP='(^|/)(tests?|__tests__|spec|specs)/|[._-]tests?\.[A-Za-z]+$|Tests?\.[A-Za
 if [ -n "${FORGE_STATE:-}" ]; then CACHE="$FORGE_STATE/context"
 else CACHE="${TMPDIR:-/tmp}/forge-index-$(printf '%s' "$ROOT" | cksum | cut -d' ' -f1)"; fi
 IDX="$CACHE/helpers.tsv"
-HEADSHA="$(git rev-parse --short HEAD 2>/dev/null || echo none)"
+# With an explicit head (diff mode), the index and usage counts come from that revision, so a PR
+# head that is not checked out is what gets scanned.
+REV=""; case "$1" in --need|--rebuild) ;; *) REV="${2:-}" ;; esac
+HEADSHA="$(git rev-parse --short "${REV:-HEAD}" 2>/dev/null || echo none)"
+gg() {
+  if [ -n "$REV" ]; then git grep "$@" "$REV" 2>/dev/null | awk -v p="$REV:" 'index($0, p) == 1 { print substr($0, length(p) + 1); next } { print }'
+  else git grep "$@" 2>/dev/null; fi
+}
 
 build_index() {
   mkdir -p "$CACHE"
-  git ls-files '*.swift' 2>/dev/null | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" > "$TD/files"
+  src="."
+  if [ -n "$REV" ]; then
+    git ls-tree -r --name-only "$REV" 2>/dev/null | grep '\.swift$' | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" > "$TD/files"
+    mkdir -p "$TD/tree"; [ -s "$TD/files" ] && git archive "$REV" -- '*.swift' 2>/dev/null | tar -x -C "$TD/tree" 2>/dev/null; src="$TD/tree"
+  else
+    git ls-files '*.swift' 2>/dev/null | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" > "$TD/files"
+  fi
   if [ ! -s "$TD/files" ]; then echo "# commit $HEADSHA files 0" > "$IDX"; return; fi
   : > "$TD/rows"
-  tr '\n' '\0' < "$TD/files" | xargs -0 awk '
+  ( cd "$src" && tr '\n' '\0' < "$TD/files" | xargs -0 awk '
     function cnt(s, ch,   t){ t=s; return gsub(ch,"",t) }
     function generic(k){ return (k ~ /^(self|init|map|flatMap|compactMap|filter|reduce|count|first|last|isEmpty|contains|append|none|some|isNil|joined|sorted|forEach|if|guard|switch|return|let|var|in|nil|true|false|String|Int|Int64|Double|Bool|Array|Set|Dictionary|Date|Data|URL|Optional)$/) }
     function finish(   i,n,m,tk,seen,out,b){
@@ -73,7 +86,7 @@ build_index() {
       depth+=o-c; if (depth<0) depth=0
       if (depth==0) { container=0; cap=0 }
     }
-  ' > "$TD/rows" 2>/dev/null
+  ' ) > "$TD/rows" 2>/dev/null
   { echo "# commit $HEADSHA files $(wc -l < "$TD/files" | tr -d ' ')"; sort -t"$(printf '\t')" -k1,1 -k2,2 "$TD/rows"; } > "$IDX"
 }
 
@@ -87,7 +100,7 @@ fi
 
 TAB="$(printf '\t')"
 uses() { # production non-definition lines mentioning symbol $1
-  git grep -nIw -- "$1" 2>/dev/null | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" \
+  gg -nIw -- "$1" | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" \
     | grep -Ev "(func|var|let)[[:space:]]+$1([^A-Za-z0-9_]|$)" | wc -l | tr -d ' '
 }
 
@@ -198,7 +211,7 @@ while IFS="$TAB" read -r kind helper hloc wloc text extra; do
     A) echo "  [repeats helper body] $wloc  ->  $helper ($hloc)"; echo "      added: $(printf '%s' "$text" | cut -c1-110)"
        echo "      convention: $helper used $(uses "$member")x in production" ;;
     B) echo "  [raw '$extra' where helper exists] $wloc  ->  $helper ($hloc)"; echo "      added: $(printf '%s' "$text" | cut -c1-110)"
-       raw="$(git grep -nIF -- " $extra" 2>/dev/null | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" | wc -l | tr -d ' ')"
+       raw="$(gg -nIF -- " $extra" | grep -Ev "$VENDOR" | grep -Eiv "$TESTP" | wc -l | tr -d ' ')"
        echo "      convention: $helper used $(uses "$member")x, raw '$extra' on $raw lines  (if the helper dominates, use it)" ;;
     C) echo "  [name close to existing helper] $wloc declares '$text'  ->  $helper ($hloc)"; echo "      check: same job? then reuse or extend it instead of adding a second one" ;;
   esac

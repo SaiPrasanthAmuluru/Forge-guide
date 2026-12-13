@@ -67,6 +67,27 @@ jobs:
           grep -q -- '--paginate' "$w"
           grep -q 'verdict-check.sh review.md' "$w" && grep -q 'review-post.sh review.md' "$w"
 
+      - name: impact and xref search the head revision, not the checkout
+        run: |
+          set -e
+          T="$GITHUB_WORKSPACE/scripts"
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n
+          mkdir -p lib app
+          printf 'def compute_total(items):\n    s = 0\n    for i in items:\n        s += i\n    return s\n' > lib/calc.py
+          printf 'x = 1\n' > app/main.py
+          git add .; git commit -qm base; base="$(git rev-parse HEAD)"
+          git checkout -qb feature
+          printf 'def compute_total(items):\n    s = 0\n    for i in items:\n        s += i * 2\n    return s\n' > lib/calc.py
+          printf 'from lib.calc import compute_total\nprint(compute_total([1]))\n' > app/report.py
+          git add .; git commit -qm head; head="$(git rev-parse HEAD)"
+          git checkout -q "$base"
+          out="$("$T/impact.sh" "$base" "$head")"
+          printf '%s\n' "$out" | grep -q 'compute_total \[changed\]' || { echo "body-only change not named"; exit 1; }
+          printf '%s\n' "$out" | grep -E 'compute_total' | grep -q 'production 1 files (0 outside the change)' || { echo "head-only caller missed or miscounted"; exit 1; }
+          "$T/xref.sh" compute_total --files --rev "$head" > xr.txt; grep -q app/report.py xr.txt || { echo "xref --rev missed head caller"; exit 1; }
+          if "$T/xref.sh" compute_total --files | grep -q 'app/report.py'; then echo "xref without --rev should search the checkout"; exit 1; fi
+          echo "A7 ok"
+
       - name: diff-scope risk tokens and renames (HIGH / not HIGH table)
         run: |
           set -e

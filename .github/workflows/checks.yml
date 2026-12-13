@@ -251,11 +251,96 @@ jobs:
         run: |
           set -e
           t="$(mktemp -d)"; mkdir -p "$t/bin"
-          printf '#!/bin/sh\nif [ "$1 $2" = "api repos/me/p/pulls/1/files" ]; then printf "@@FILE src/a.txt\\n@@ -1,2 +1,3 @@\\n+x\\n y\\n z\\n"; fi\n' > "$t/bin/gh"; chmod +x "$t/bin/gh"
+          printf '#!/bin/sh\nif [ "$1 $2" = "api repos/me/p/pulls/1/files" ]; then printf "@@FILE src/a.txt\\n@@ -1,2 +1,3 @@\\n+x\\n y\\n z\\n"; fi\n[ "$*" = "api repos/me/p/pulls/1 --jq .head.sha" ] && echo abc\nexit 0\n' > "$t/bin/gh"; chmod +x "$t/bin/gh"
           printf 'Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\n## Findings\n\n### [MEDIUM] Correctness - a.txt:2\n**Issue:** on a changed line\n\n### [LOW] Style - a.txt:99\n**Issue:** not on a changed line\n\n## Summary\nVerdict: Request changes\n' > "$t/r.md"
           out="$(PATH="$t/bin:$PATH" scripts/review-post.sh "$t/r.md" me/p 1 abc --dry-run)"
           echo "$out" | grep -q 'would comment on src/a.txt:2 \[MEDIUM\]'
           echo "$out" | grep -q 'not on a changed line (kept in summary): 1'
+          echo "$out" | grep -A3 'summary comment' | grep -q 'Reviewed:'   # heading fallback: the summary is not swallowed
+
+      - name: review-post updates instead of duplicating, keeps the summary out and stops on a moved head
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-post.sh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin"; export FAKE="$t"
+          cat > "$t/bin/gh" <<'GH'
+          #!/bin/sh
+          echo "$*" >> "$FAKE/calls.log"
+          case "$*" in
+            "api repos/me/p/pulls/1/files"*) printf '@@FILE src/a.txt\n@@ -1,2 +1,4 @@\n+x\n y\n+z\n w\n' ;;
+            "api repos/me/p/pulls/1 --jq .head.sha") cat "$FAKE/head" ;;
+            "api repos/me/p/pulls/1/comments --paginate"*) cat "$FAKE/existing" 2>/dev/null || true ;;
+            "api repos/me/p/pulls/1/comments -f body="*) n=$(cat "$FAKE/n" 2>/dev/null || echo 100); n=$((n+1)); echo $n > "$FAKE/n"
+               id=$(printf '%s' "$*" | sed -n 's/.*forge-review:finding id=\([0-9a-z]*\).*/\1/p'); echo "$id $n" >> "$FAKE/existing" ;;
+            "api -X PATCH"*) : ;;
+            "pr comment"*) : ;;
+            *) echo "unexpected gh $*" >&2; exit 9 ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"; echo abc > "$t/head"
+          cat > "$t/r.md" <<'MD'
+          Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full
+
+          ## Findings
+
+          ### [MEDIUM] Correctness - a.txt:3
+          **Issue:** on a changed line
+
+          ### [LOW] Style - a.txt:99
+          **Issue:** not on a changed line
+
+          <!-- forge:end-findings -->
+          Overall the change is small; a.txt:1 reads fine.
+
+          Verdict: Request changes
+          MD
+          out="$("$P" "$t/r.md" me/p 1 abc --dry-run)"
+          echo "$out" | grep -q 'would comment on src/a.txt:3 \[MEDIUM\]'
+          echo "$out" | grep -q 'not on a changed line (kept in summary): 1'
+          echo "$out" | grep -q 'Overall the change is small'
+          echo "$out" | grep -q 'forge-review sha=abc'
+          "$P" "$t/r.md" me/p 1 abc > o1.txt
+          grep -q 'posted 1 new and 0 updated' o1.txt || { cat o1.txt; exit 1; }
+          grep -c 'pulls/1/comments -f body=' "$t/calls.log" | grep -qx 1
+          if grep 'pulls/1/comments -f body=' "$t/calls.log" | grep -q 'Overall the change'; then echo "summary text went inline"; exit 1; fi
+          "$P" "$t/r.md" me/p 1 abc > o2.txt
+          grep -q 'posted 0 new and 1 updated' o2.txt || { cat o2.txt; exit 1; }
+          grep -c 'pulls/1/comments -f body=' "$t/calls.log" | grep -qx 1
+          "$P" "$t/r.md" me/p 1 abc --dry-run | grep -q 'would update comment 101'
+          echo def > "$t/head"; : > "$t/calls.log"
+          set +e; "$P" "$t/r.md" me/p 1 abc > o3.txt 2>&1; rc=$?; set -e
+          [ "$rc" = 3 ] || { echo "stale head: want 3 got $rc"; cat o3.txt; exit 1; }
+          if grep -qE 'comments -f body=|pr comment' "$t/calls.log"; then echo "posted on a moved head"; exit 1; fi
+          echo "A9 review-post ok"
+
+      - name: review-poll marks a PR seen only after the post succeeds
+        run: |
+          set -e
+          t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/state"; git init -q -b main "$t/clone"; cd "$t/clone"
+          git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm base; B="$(git rev-parse HEAD)"
+          echo c >> f; git commit -qam pr7; C1="$(git rev-parse HEAD)"; git checkout -q "$B"; cd "$OLDPWD"
+          cat > "$t/bin/gh" <<GH
+          #!/bin/sh
+          case "\$*" in
+            "pr list"*) printf '7 $C1 $B main\n' ;;
+            "api repos/me/proj/pulls/7 --jq .head.sha") echo $C1 ;;
+            "api repos/me/proj/pulls/7/files"*) printf '@@FILE f\n@@ -1 +1,2 @@\n a\n+c\n' ;;
+            "pr comment"*) [ -e "$t/fail" ] && exit 1; echo x >> "$t/summaries" ;;
+            *) : ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
+          export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH"
+          export FORGE_AGENT_CMD="echo run >> $t/agent-runs; printf 'Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n'"
+          touch "$t/fail"
+          "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post
+          [ "$(ls "$t/state/seen" | wc -l)" -eq 0 ] || { echo "marked seen after a failed post"; exit 1; }
+          grep -q 'will retry next run' "$t/state/poll.log"
+          rm "$t/fail"; "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post
+          [ "$(wc -l < "$t/agent-runs")" -eq 1 ] || { echo "agent re-run for a retry"; exit 1; }
+          [ "$(ls "$t/state/seen" | wc -l)" -eq 1 ] && [ "$(wc -l < "$t/summaries")" -eq 1 ]
+          "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post; [ "$(wc -l < "$t/summaries")" -eq 1 ]
+          echo "A9 review-poll ok"
 
       - name: review-poll dedupes, respects the limit and isolates the agent
         run: |

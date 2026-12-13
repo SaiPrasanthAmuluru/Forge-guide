@@ -288,7 +288,7 @@ Also here: hygiene (a log line inside per-request code that omits the request id
 Keep these terse and clearly separated from the graded findings above - they don't count
 toward the severity table or the verdict.
 
-End with a **Summary**: counts per severity, which files weren't reached and why (if any), then
+After the last graded finding put `<!-- forge:end-findings -->` on its own line. End with a **Summary**: counts per severity, which files weren't reached and why (if any), then
 the verdict on its own line, once: `Verdict: Request changes | Approve | Approve with comments |
 No blocking findings | No findings from this author pass`. Last, every finding as JSON in one
 comment: `<!-- forge-review-json {"verdict":"...","findings":[{"severity":"HIGH","file":"a/b.ext",

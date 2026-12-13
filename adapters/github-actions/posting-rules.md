@@ -18,7 +18,8 @@ else. Steps without a model then:
 3. Run `scripts/review-post.sh` with the workflow token: each finding written as
    `### [SEVERITY] Category - path:line` that lands on a changed line becomes an inline comment
    there; everything else (summary, verdict, counts, checks run, unanchored findings, the
-   earlier-threads section) becomes one summary comment.
+   earlier-threads section) becomes one summary comment. Findings end at the
+   `<!-- forge:end-findings -->` line; text after it is never posted inline.
 
 Never approve, request changes, merge, push, resolve a thread or open a PR; the workflow does not
 give the agent the means to, and the posting step only comments.

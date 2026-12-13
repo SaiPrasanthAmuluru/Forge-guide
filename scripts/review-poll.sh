@@ -31,6 +31,16 @@ while [ "$#" -gt 0 ]; do
   esac; shift
 done
 mkdir -p "$S/reviews" "$S/seen"
+# A PR head is marked seen only once its review is posted (or, without --post, saved). A failed post
+# is retried on the next run from the saved review; a moved head (exit 3) is left to the new head.
+post_review() { # repo dir num sha file key
+  ( cd "$2" && "$here/scripts/review-post.sh" "$5" "$1" "$3" "$4" >>"$S/poll.log" 2>&1 ); prc=$?
+  case "$prc" in
+    0) : > "$S/seen/$6"; log "posted $1 PR $3" ;;
+    3) : > "$S/seen/$6"; log "head moved for $1 PR $3; not posted, the new head is reviewed next run" ;;
+    *) log "post failed for $1 PR $3 (exit $prc); will retry next run" ;;
+  esac
+}
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$S/poll.log"; [ "$dry" = 1 ] && printf '%s\n' "$*"; return 0; }
 cleanup() {
   find "$S/reviews" -type f -mtime +"${FORGE_KEEP_DAYS:-30}" -delete 2>/dev/null
@@ -91,7 +101,13 @@ while read -r repo dir; do
   while read -r r d num sha key bsha bref; do
     [ "$done_n" -lt "$max" ] || { log "limit of $max reviews per run reached"; break; }
     if [ "$dry" = 1 ]; then log "would review $r PR $num @ ${sha%"${sha#???????}"}"; done_n=$((done_n+1)); continue; fi
-    out="$S/reviews/$key.md"; req="$(mktemp)"; ctx="$(mktemp)"
+    out="$S/reviews/$key.md"
+    # Reviewed before but the post failed: retry the post only (review-post.sh updates, never duplicates).
+    if [ -f "$out" ]; then
+      if [ "$post" = 1 ]; then post_review "$r" "$d" "$num" "$sha" "$out" "$key"; else : > "$S/seen/$key"; fi
+      continue
+    fi
+    req="$(mktemp)"; ctx="$(mktemp)"
     # The agent has no gh access. This script reads the description, comments, reviews and inline
     # threads (read-only) and hands them over as data, capped in size.
     {
@@ -139,9 +155,9 @@ REQ
     [ "$arc" = 0 ] || { log "agent failed for $r PR $num"; rm -f "$out.tmp" "$req"; continue; }
     rm -f "$req"
     if ! awk 'NF{print; exit}' "$out.tmp" | grep -q '^Reviewed: '; then log "no Reviewed: header for $r PR $num; kept as $out.bad"; mv "$out.tmp" "$out.bad"; : > "$S/seen/$key"; continue; fi
-    mv "$out.tmp" "$out"; : > "$S/seen/$key"; done_n=$((done_n+1))
+    mv "$out.tmp" "$out"; done_n=$((done_n+1))
     "$here/scripts/verdict-check.sh" "$out" >> "$S/poll.log" 2>&1 || printf '\n> Warning: the verdict is softer than the findings (verdict-check.sh).\n' >> "$out"
-    if [ "$post" = 1 ]; then ( cd "$d" && "$here/scripts/review-post.sh" "$out" "$r" "$num" "$sha" >>"$S/poll.log" 2>&1 ) || log "post failed for $r PR $num"; fi
+    if [ "$post" = 1 ]; then post_review "$r" "$d" "$num" "$sha" "$out" "$key"; else : > "$S/seen/$key"; fi
     log "saved $out"
     command -v osascript >/dev/null 2>&1 && osascript -e "display notification \"$r PR $num reviewed\" with title \"Forge review\"" >/dev/null 2>&1
   done < "$S/.todo.$$"

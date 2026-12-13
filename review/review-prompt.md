@@ -108,6 +108,9 @@ answered. This changes *when* context gets read, not which checks run.
      ones included (a removed fallback or format rule is where a parse regression hides), before any
      other file. State `HIGH read: N/N` in the Coverage line. If you cannot read them all, say the
      review is partial; `verdict-check.sh --high N` rejects a review that skips one.
+   - **Scope widens, prep again.** When the review grows past the triaged files (a changed API's
+     callers, a new commit, a wider range), rerun `review-prep.sh` on the new scope and apply the
+     full checklist to every consumer of the changed API, not only the files first listed.
    - **Never dismiss a doubt silently.** If you noticed something and dropped it ("unlikely"), either
      verify it in the code or list it under **To verify** with the file:line. A playbook entry you
      retrieved and judged not to apply gets one line saying why.

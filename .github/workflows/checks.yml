@@ -136,7 +136,7 @@ jobs:
           want 1 "$s"
           grep -q 'NEEDS CLARIFICATION' out.txt || { echo "open question not flagged"; exit 1; }
           # fill the templates
-          sed -i.bak -e 's/Map consulted:\*\* </Map consulted:** rows 1-3 </' \
+          sed -i.bak -e 's/Map consulted:\*\* </Map consulted:** rows 1-3 </' -e 's/\(Impact\|Reuse\) scan:\*\* </\1 scan:** n\/a </' \
             -e 's/^<high | medium | low.*/high - read a.txt/' -e '/\[NEEDS CLARIFICATION\] <question>/d' "$s/spec.md"
           sed -i.bak -E 's/(Impact|Reuse) scan:\*\* </\1 scan:** n\/a </' "$s/spec.md"
           sed -i.bak -e 's/^- \[ \]/- [x]/' -e 's#PASS/FAIL#PASS#' -e 's/^  verdict: <.*/  verdict: Approve/' "$s/verification.md"
@@ -144,6 +144,10 @@ jobs:
           printf 'Reviewed: main..feature | Pass: independent | Mode: strict | Coverage: all\n\nNo findings.\n\nVerdict: Approve\n' > "$s/review.md"
           want 0 "$s"; [ -f "$s/.verify-stamp" ] || { echo "no stamp"; exit 1; }
           grep -q '^final-check: clean' "$s/.verify-stamp"
+          # no independent header, then a review of an older commit
+          cp "$s/review.md" good.md; printf 'Verdict: Approve\n' > "$s/review.md"; want 1 "$s"; grep -q 'Pass: independent' out.txt
+          sed 's/main..feature/main..main/' good.md > "$s/review.md"; want 1 "$s"; grep -q 'review the current change again' out.txt
+          cp good.md "$s/review.md"
           # a review that does not match the typed verdict
           sed -i.bak 's/Verdict: Approve/Verdict: Request changes/' "$s/review.md"; want 1 "$s"
           # skipped: fast while the Mode is strict

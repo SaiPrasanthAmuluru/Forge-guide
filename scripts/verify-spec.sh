@@ -121,6 +121,19 @@ if [ -n "$verdict" ]; then
     say "verification.md: 'verdict: $verdict' but no saved review - save the reviewer's output as $SPEC_DIR/review.md
   (or name it in a 'review:' field) so verdict-check.sh can confirm it."
   else
+    # The review must say it is independent and be of the current HEAD (or of uncommitted work).
+    hdr="$(awk 'NF{print; exit}' "$review")"
+    case "$hdr" in
+      "Reviewed: "*"| Pass: independent"*) ;;
+      *) say "$review does not start with a 'Reviewed: <base>..<head> | Pass: independent' header - an author
+  pass or a hand-written file is not the independent pass." ;;
+    esac
+    rh="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: [^ |]*\.\.\.?([^ |]+).*/\1/p')"
+    case "$rh" in
+      ""|local|working*) [ -n "$(git status --porcelain 2>/dev/null)" ] || say "$review: cannot tell which commit it reviewed ('${rh:-?}')." ;;
+      *) rc_="$(git rev-parse -q --verify "$rh^{commit}" 2>/dev/null)"
+         [ "$rc_" = "$(git rev-parse HEAD)" ] || say "$review is of '$rh' but HEAD is $(git rev-parse --short HEAD) - review the current change again." ;;
+    esac
     rvv="$(sed -nE 's/^[*_[:space:]]*Verdict[*_]*:[*_[:space:]]*([^*_]*).*/\1/p' "$review" | sed -E 's/[[:space:]]+$//' | head -n 1)"
     out="$("$here/scripts/verdict-check.sh" "$review" 2>&1)"; rc=$?
     lv="$(printf '%s' "$verdict" | tr 'A-Z' 'a-z')"; lr="$(printf '%s' "$rvv" | tr 'A-Z' 'a-z')"

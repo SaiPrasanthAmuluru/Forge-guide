@@ -352,7 +352,7 @@ jobs:
           printf '#!/bin/sh\nprintf "7 %s %s main\\n8 %s %s main\\n"\n' "$C1" "$B" "$C2" "$B" > "$t/bin/gh"; chmod +x "$t/bin/gh"
           printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
           export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH" GH_TOKEN=secret
-          export FORGE_AGENT_CMD='test ! -e CLAUDE.md && test ! -e .claude && test -z "${GH_TOKEN:-}" && test -e f && printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
+          export FORGE_AGENT_CMD='test ! -e CLAUDE.md && test ! -e .claude && test -z "${GH_TOKEN:-}" && test "$HOME" != "'"$HOME"'" && test -e f && printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
           scripts/review-poll.sh --max 1
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 1 ] || { cat "$t/state/poll.log"; exit 1; }
           scripts/review-poll.sh --max 5
@@ -361,6 +361,20 @@ jobs:
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 2 ]
           [ "$(git -C "$t/clone" worktree list | wc -l)" -eq 1 ] || { echo "worktree left behind"; exit 1; }
           test -e "$t/clone/f" && git -C "$t/clone" status --porcelain | grep -q . && { echo "clone changed"; exit 1; } || true
+
+      - name: scrub-agent-config never follows a newline in a name out of the checkout
+        run: |
+          set -e
+          v="$(mktemp -d)"; mkdir -p "$v/.claude"; echo keep > "$v/.claude/settings.json"
+          t="$(mktemp -d)"; cd "$t"; mkdir -p "a
+          $v"; mkdir -p "a
+          $v/.claude"; echo x > "a
+          $v/.claude/s"
+          "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" --yes .
+          test -e "$v/.claude/settings.json" || { echo "deleted a path outside the checkout"; exit 1; }
+          test ! -e "a
+          $v/.claude" || { echo "left the nested config"; exit 1; }
+          echo "scrub newline ok"
 
       - name: scrub-agent-config removes agent config only with --yes and keeps --keep paths
         run: |

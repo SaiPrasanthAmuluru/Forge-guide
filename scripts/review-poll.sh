@@ -10,8 +10,9 @@
 #   If unset, the first line of $FORGE_STATE_HOME/agent-cmd is used.
 # Each review runs in a throwaway detached worktree at the PR head, with the PR's agent config
 # removed (scrub-agent-config.sh) and a cleaned environment: PATH, HOME, locale and the agent's
-# own credential only, no git-host tokens. FORGE_POLL_TEMP_HOME=1 also gives it an empty HOME
-# (only for an agent whose credential is an environment variable; a signed-in CLI needs HOME).
+# own credential only, no git-host tokens, and an empty HOME so credential files stay out of reach.
+# FORGE_POLL_KEEP_HOME=1 keeps the real HOME, for an agent that is signed in through its CLI
+# (that agent can then read files under HOME). A review that fails verdict-check is not posted.
 # Options: --post (comment on the PR: one comment per finding on its file and line, plus a summary)   --max N (PRs per run, default 3)   --dry-run
 # Output: $FORGE_STATE_HOME/reviews/<owner>_<repo>__<pr>__<sha>.md ; log in poll.log.
 # Cleanup on every run: a merged or closed PR's reviews and markers are deleted once it has been
@@ -145,18 +146,24 @@ REQ
     git -C "$d" worktree add -q --detach "$wt" "$sha" 2>>"$S/poll.log" || { log "skip $r PR $num: worktree failed"; rm -rf "$wtp" "$req"; continue; }
     "$here/scripts/scrub-agent-config.sh" --yes "$wt" >>"$S/poll.log" 2>&1
     # The agent's own credential passes through (names in FORGE_AGENT_ENV); git-host tokens do not.
-    agent_env=""; for v in ${FORGE_AGENT_ENV:-ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN}; do  # forge-allow: default agent credentials
-      eval "val=\${$v:-}"; [ -n "$val" ] && agent_env="$agent_env $v=$val"; done
-    ahome="$HOME"; [ "${FORGE_POLL_TEMP_HOME:-0}" = 1 ] && { ahome="$wtp/home"; mkdir -p "$ahome"; }
+    agent_env=(); for v in ${FORGE_AGENT_ENV:-ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN}; do  # forge-allow: default agent credentials
+      case "$v" in *[!A-Za-z0-9_]*|'') continue ;; esac
+      eval "val=\${$v:-}"; [ -n "$val" ] && agent_env+=("$v=$val"); done
+    # An empty HOME by default: credential files under HOME (git-host CLIs, ssh, cloud) stay out of
+    # the agent's reach. FORGE_POLL_KEEP_HOME=1 keeps the real HOME for an agent that needs it.
+    ahome="$wtp/home"; mkdir -p "$ahome"; [ "${FORGE_POLL_KEEP_HOME:-0}" = 1 ] && ahome="$HOME"
     ( cd "$wt" && env -i PATH="$PATH" HOME="$ahome" USER="${USER:-}" LOGNAME="${LOGNAME:-}" LANG="${LANG:-en_US.UTF-8}" \
         TMPDIR="${TMPDIR:-/tmp}" FORGE_HOME="$here" \
-        $agent_env sh -c "$cmd" < "$req" > "$out.tmp" 2>>"$S/poll.log" ); arc=$?
+        ${agent_env[@]+"${agent_env[@]}"} sh -c "$cmd" < "$req" > "$out.tmp" 2>>"$S/poll.log" ); arc=$?
     git -C "$d" worktree remove --force "$wt" 2>>"$S/poll.log"; rm -rf "$wtp"
     [ "$arc" = 0 ] || { log "agent failed for $r PR $num"; rm -f "$out.tmp" "$req"; continue; }
     rm -f "$req"
     if ! awk 'NF{print; exit}' "$out.tmp" | grep -q '^Reviewed: '; then log "no Reviewed: header for $r PR $num; kept as $out.bad"; mv "$out.tmp" "$out.bad"; : > "$S/seen/$key"; continue; fi
     mv "$out.tmp" "$out"; done_n=$((done_n+1))
-    "$here/scripts/verdict-check.sh" "$out" >> "$S/poll.log" 2>&1 || printf '\n> Warning: the verdict is softer than the findings (verdict-check.sh).\n' >> "$out"
+    # Fail closed, as the CI workflow does: a review whose verdict does not follow from its findings
+    # is kept as .bad and never posted.
+    if ! "$here/scripts/verdict-check.sh" "$out" >> "$S/poll.log" 2>&1; then
+      mv "$out" "$out.bad"; : > "$S/seen/$key"; log "verdict-check failed for $r PR $num; kept as $out.bad, not posted"; continue; fi
     if [ "$post" = 1 ]; then post_review "$r" "$d" "$num" "$sha" "$out" "$key"; else : > "$S/seen/$key"; fi
     log "saved $out"
     command -v osascript >/dev/null 2>&1 && osascript -e "display notification \"$r PR $num reviewed\" with title \"Forge review\"" >/dev/null 2>&1

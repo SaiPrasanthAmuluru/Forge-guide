@@ -29,11 +29,12 @@ for k in $keep; do k="${k#./}"; k="${k%/}"; prune="$prune -o -path ./$k"; done
 dirs='-name .claude -o -name .cursor'   # forge-allow: the agent config folders it removes
 files='-name CLAUDE.md -o -name CLAUDE.local.md -o -name AGENTS.md -o -name .mcp.json -o -name .cursorrules'  # forge-allow
 # shellcheck disable=SC2086
-find . \( $prune \) -prune -o \( $dirs \) -print -prune -o \( $files \) -print > "${TMPDIR:-/tmp}/forge-scrub.$$"
+# NUL-delimited: a newline is legal in a file name, so a PR could otherwise smuggle in a second,
+# absolute "path". Only paths under the checkout (./...) are ever removed.
 n=0
-while IFS= read -r p; do
-  [ -n "$p" ] || continue
+while IFS= read -r -d '' p; do
+  case "$p" in ./*) ;; *) continue ;; esac
+  case "/$p/" in */../*) continue ;; esac
   rm -rf -- "$p" && { echo "removed $p"; n=$((n + 1)); }
-done < "${TMPDIR:-/tmp}/forge-scrub.$$"
-rm -f "${TMPDIR:-/tmp}/forge-scrub.$$"
+done < <(find . \( $prune \) -prune -o \( $dirs \) -print0 -prune -o \( $files \) -print0)
 echo "scrub-agent-config: removed $n agent config path(s) from $dir"

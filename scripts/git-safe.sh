@@ -9,7 +9,8 @@
 # - Rejects options that write files or run commands, including git's accepted abbreviations
 #   (`--out=x` means `--output=x`): --output, --open-files-in-pager / -O, --ext-diff, --textconv,
 #   --exec, --upload-pack, --config-env, and --no-index; also any absolute, ~ or .. path, which
-#   makes git diff read a file outside the repository even without --no-index. For grep, a short-option bundle containing O (`-iO`).
+#   makes git diff read a file outside the repository even without --no-index (also as an
+#   option value, `--x=/path`), and grep -f / --file, which read patterns from any file. For grep, a short-option bundle containing O (`-iO`).
 # - Runs git with no pager, no external diff, no textconv, no fsmonitor.
 # Exit 2 on a refused command, otherwise git's own exit code. Bash 3.2 / BSD safe.
 set -u
@@ -23,11 +24,23 @@ esac
 banned="output open-files-in-pager ext-diff textconv exec upload-pack config-env"
 # Paths outside the repository: git diff runs as --no-index on its own when one is given
 # (`diff /dev/null /etc/hosts`), so refuse them by shape, whether before or after `--`.
+# The same for a value attached to an option (`--name=/x`), and grep's pattern file (`-f<file>`,
+# `--file=<file>`), which would read patterns from any file.
+outside() { case "$1" in /*|~*|..|../*|*/..|*/../*) return 0 ;; esac; return 1; }
 for a in "$@"; do
   case "$a" in
+    --) ;;
+    --*=*) outside "${a#*=}" && refuse "option value '$a' (outside the repository)" ;;
     -*) ;;
-    /*|~*|..|../*|*/..|*/../*) refuse "path '$a' (outside the repository)" ;;
+    *) outside "$a" && refuse "path '$a' (outside the repository)" ;;
   esac
+  if [ "$sub" = grep ]; then
+    case "$a" in
+      --) ;;
+      --*) n="${a#--}"; n="${n%%=*}"; fl="file"; case "$fl" in "$n"*) refuse "option '$a' (reads patterns from a file)" ;; esac ;;
+      -[!-]*) case "$a" in *f*) refuse "option '$a' (reads patterns from a file)" ;; esac ;;
+    esac
+  fi
 done
 for a in "$@"; do
   case "$a" in

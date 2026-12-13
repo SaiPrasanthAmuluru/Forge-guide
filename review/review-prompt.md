@@ -90,8 +90,9 @@ answered. This changes *when* context gets read, not which checks run.
      re-confirm each previously open finding against the current code with a targeted read.
      Prior findings still open stay in the findings list and in the verdict arithmetic. If
      `main` was merged in since `X`, changes that arrived via that merge are not reviewed -
-     say so in the Coverage line. No prior review on record, or `X` is not an ancestor of
-     the head (force-push/rebase): do a full review.
+     say so in the Coverage line. `scripts/pr-since-review.sh` gives `X` and `rebased`. No
+     prior review: full review. Rebased: `git-safe.sh range-diff <merge-base X newbase>..X
+     <newbase>..<head>`; review only new or changed patches (`!`, `>`), else a full review.
    - **Removal-only changes** (`[removal only]` in the scan): don't read a deleted body line
      by line. Ask what it guarded and whether anything still references it
      (cross-call-site); in a HIGH-risk file read just that hunk, since a removed guard is

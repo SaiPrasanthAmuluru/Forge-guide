@@ -70,6 +70,20 @@ jobs:
           grep -- '--disallowedTools' "$w" | grep -q 'Read(//proc/\*\*)' || { echo "process environment readable by the model"; exit 1; }
           grep -q 'verdict-check.sh review.md' "$w" && grep -q 'review-post.sh review.md' "$w"
 
+      - name: git-safe runs range-diff for rebased re-reviews
+        run: |
+          set -e
+          G="$GITHUB_WORKSPACE/scripts/git-safe.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm b; B="$(git rev-parse HEAD)"
+          echo one >> f; git commit -qam p1; echo two >> f; git commit -qam p2; L="$(git rev-parse HEAD)"
+          git checkout -q -b nb "$B"; echo t > t; git add .; git commit -qm target; NB="$(git rev-parse HEAD)"
+          git cherry-pick "$L~1" "$L" >/dev/null; echo three >> f; git commit -qam p3; H="$(git rev-parse HEAD)"
+          out="$("$G" range-diff --no-color "$(git merge-base "$L" "$NB")..$L" "$NB..$H")"
+          [ "$(printf '%s\n' "$out" | grep -c ' = ')" = 2 ] && printf '%s\n' "$out" | grep -q '> 3:.*p3' || { echo "$out"; exit 1; }
+          if "$G" range-diff --output=x a..b c..d 2>/dev/null; then echo "range-diff --output not refused"; exit 1; fi
+          echo "B5 ok"
+
       - name: impact and xref search the head revision, not the checkout
         run: |
           set -e

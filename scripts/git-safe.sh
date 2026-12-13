@@ -3,7 +3,7 @@
 # some git options write files or run programs (`--output=FILE`, `grep -O<cmd>`, external diff
 # and textconv drivers), and a prefix rule like `Bash(git diff:*)` lets them through.
 #
-# Usage: scripts/git-safe.sh <diff|log|show|grep|rev-parse|merge-base> [args...]
+# Usage: scripts/git-safe.sh <diff|log|show|grep|range-diff|rev-parse|merge-base> [args...]
 # - Only those subcommands. Arguments always follow the subcommand, so git's own global options
 #   (`-c key=val`, `--exec-path`, `--config-env`) can never be passed.
 # - Rejects options that write files or run commands, including git's accepted abbreviations
@@ -16,8 +16,8 @@ set -u
 refuse() { echo "git-safe: refused: $1" >&2; exit 2; }
 sub="${1:-}"
 case "$sub" in
-  diff|log|show|grep|rev-parse|merge-base) shift ;;
-  *) refuse "subcommand '${sub:-<none>}' (allowed: diff log show grep rev-parse merge-base)" ;;
+  diff|log|show|grep|range-diff|rev-parse|merge-base) shift ;;
+  *) refuse "subcommand '${sub:-<none>}' (allowed: diff log show grep range-diff rev-parse merge-base)" ;;
 esac
 
 banned="output open-files-in-pager ext-diff textconv exec upload-pack config-env"
@@ -52,7 +52,7 @@ export GIT_PAGER=cat PAGER=cat
 unset GIT_EXTERNAL_DIFF GIT_DIFF_OPTS
 g() { exec git -c core.pager=cat -c core.fsmonitor=false --no-pager "$sub" "$@"; }
 case "$sub" in
-  diff|log|show) g --no-ext-diff --no-textconv "$@" ;;
+  diff|log|show|range-diff) g --no-ext-diff --no-textconv "$@" ;;
   grep) g --no-textconv "$@" ;;
   *) g "$@" ;;
 esac

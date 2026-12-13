@@ -224,6 +224,7 @@ Forge-guide/
 └── adapters/                 # optional, tool-specific wiring; the rules never depend on it
     ├── generic/prompts.md    # paste-ready prompts: review a PR, review local changes, generate, report
     ├── ci/                   # PR review in CI on GitHub, Azure DevOps, GitLab, Bitbucket (any agent)
+    ├── azure-devops/         # posting rules for review-post-ado.sh (computed summary status, never votes)
     ├── github-actions/       # alternative GitHub template that uses a vendor action
     └── claude-code/          # reviewer subagent, PR-blocking hook and skill wrappers for Claude Code
 ```

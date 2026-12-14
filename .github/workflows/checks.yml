@@ -662,6 +662,9 @@ jobs:
           p="$(mktemp)"; printf 'tiny\t1\tAGENTS.md\n' > "$p"
           set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > o.txt; rc=$?; set -e
           [ "$rc" = 1 ] && grep -q 'tiny .*OVER' o.txt || { cat o.txt; exit 1; }
+          printf 'gone\t9999\tAGENTS.md no-such-file.md\nlater\t9999\tAGENTS.md\n' > "$p"
+          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > o.txt; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'missing no-such-file.md' o.txt && grep -q '^later ' o.txt || { echo "missing file passed"; cat o.txt; exit 1; }
           echo "F5 ok"
 
       - name: Plugin copy matches the sources

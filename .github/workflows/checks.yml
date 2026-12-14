@@ -799,6 +799,9 @@ jobs:
           # --diff appends the READ files' diffs, also for new files in local mode
           "$R/scripts/review-prep.sh" main..feat --diff | awk '/^-- DIFF/{f=1} f' | grep -q '^+let a = 2' || { echo "--diff missing the change"; exit 1; }
           printf 'new\n' > src/n.txt; "$R/scripts/review-prep.sh" --local --diff | grep -q '^new file: src/n.txt' || { echo "--diff missing a new file"; exit 1; }
+          printf 'a\000\001b' > src/b.bin; if "$R/scripts/review-prep.sh" --local --diff | LC_ALL=C grep -q "$(printf '\001')"; then echo "binary dumped"; exit 1; fi; rm -f src/b.bin
+          python3 -c 'open("src/min.txt","w").write("x"*400000)'; out="$(FORGE_READ_BUDGET=10 "$R/scripts/review-prep.sh" --local --diff)"; rm -f src/min.txt
+          [ "$(printf '%s' "$out" | wc -c)" -lt 20000 ] && printf '%s\n' "$out" | grep -q 'diff cut at' || { echo "byte cap"; exit 1; }
           # the playbook section lists matching entries, not the whole index
           git checkout -q -- . ; rm -f src/n.txt; git checkout -q -b pb main; mkdir -p app
           printf 'batch delete cascade relationships\n' > app/Store.swift; git add .; git commit -qm pb  # forge-allow: a stack fixture

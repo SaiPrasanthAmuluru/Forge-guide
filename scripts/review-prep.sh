@@ -114,7 +114,9 @@ echo; echo "-- REUSE --"; cat "$TD/reuse.out"
 echo; echo "-- PLAYBOOK --"
 # The task words for playbook.sh suggest: changed paths plus the commonest identifiers on added lines.
 if [ -s "$TD/stacks.txt" ]; then
-  if [ "$mode" = local ]; then git diff -U0 --no-color HEAD > "$TD/added.diff" 2>/dev/null
+  if [ "$mode" = local ]; then
+    { git diff -U0 --no-color HEAD; git ls-files -z --others --exclude-standard | while IFS= read -r -d '' f; do
+        grep -Iq . "$f" 2>/dev/null && sed 's/^/+/' "$f"; done; } > "$TD/added.diff" 2>/dev/null
   else git diff -U0 --no-color "$base...$head" > "$TD/added.diff" 2>/dev/null; fi
   words="$( { tr '/._-' '    ' < "$TD/files.txt"; grep '^+[^+]' "$TD/added.diff" | head -n 400 | tr -c 'A-Za-z0-9_\n' ' ' | tr ' ' '\n'; } \
     | grep -E '^[A-Za-z][A-Za-z0-9_]{3,}$' | sort | uniq -c | sort -rn | head -n 60 | awk '{ printf "%s ", $2 }')"
@@ -131,19 +133,20 @@ echo
 if [ "$withdiff" = 1 ]; then
   # READ rows end in "tok  <path>"; HIGH files come first in triage order.
   awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$TD/triage.out" > "$TD/read.txt"
-  cap=$(( BUDGET > 0 ? BUDGET * 3 : 100000 ))
-  echo; echo "-- DIFF (READ files, triage order; at most $cap lines) --"
+  cap=$(( BUDGET > 0 ? BUDGET * 3 : 100000 )); capb=$(( cap * 160 ))
+  echo; echo "-- DIFF (READ files, triage order; at most $cap lines or $capb bytes) --"
   {
     while IFS= read -r f; do
       if [ "$mode" = local ]; then
         if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git diff -U3 --no-color HEAD -- "$f"
-        else printf 'new file: %s\n' "$f"; sed 's/^/+/' "$f" 2>/dev/null; fi
+        elif grep -Iq . "$f" 2>/dev/null; then printf 'new file: %s\n' "$f"; sed 's/^/+/' "$f"
+        else printf 'new file: %s (binary or empty, not shown)\n' "$f"; fi
       else git diff -U3 --no-color "$base...$head" -- "$f"; fi
     done < "$TD/read.txt"
   } > "$TD/diff.out" 2>/dev/null
-  n="$(wc -l < "$TD/diff.out" | tr -d ' ')"
-  head -n "$cap" "$TD/diff.out"
-  [ "$n" -le "$cap" ] || echo "(diff cut at $cap of $n lines: read the rest with git-safe.sh diff, naming the files)"
+  n="$(wc -l < "$TD/diff.out" | tr -d ' ')"; b="$(wc -c < "$TD/diff.out" | tr -d ' ')"
+  head -n "$cap" "$TD/diff.out" | head -c "$capb"
+  { [ "$n" -le "$cap" ] && [ "$b" -le "$capb" ]; } || { echo; echo "(diff cut at $cap lines / $capb bytes of $n lines / $b bytes: read the rest with git-safe.sh diff, naming the files)"; }
   echo
   echo "Next: walk the categories over the DIFF above, then confirm candidates from IMPACT and REUSE with targeted reads. Name what is under NOT REACHED in the review. Do not re-run these scripts."
 else

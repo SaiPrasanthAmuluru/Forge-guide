@@ -22,6 +22,9 @@ AGENT='(^|[^a-z])(claude|anthropic|openai|chatgpt|gemini|copilot|cursor|codex|wi
 STACK='(^|[^a-z])ios([^a-z]|$)|swift|xcode|pbxproj|core ?data|uikit|cocoapods|nsmanaged|\.plist|IOS-[0-9]'
 fail=0
 list="$(find . -type f ! -path './.git/*' ! -name '.DS_Store' | sed 's#^\./##' | sort)"
+# gitignored files (personal logs such as logs/session-ledger.md) are not part of the toolkit
+ign="$(printf '%s\n' "$list" | git check-ignore --stdin 2>/dev/null)"
+[ -z "$ign" ] || list="$(printf '%s\n' "$list" | grep -vxF -e "$ign")"
 while IFS= read -r f; do
   case "$f" in
     adapters/*|.github/workflows/pr-review.yml|CLAUDE.md|LICENSE|scripts/neutrality-check.sh|scripts/probes/*|review/regressions.md|playbooks/ios-swift.md) continue ;;

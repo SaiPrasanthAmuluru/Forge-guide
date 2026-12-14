@@ -89,7 +89,7 @@ jobs:
           prompt: |
             Follow .forge-guide/review/review-prompt.md for the review itself and
             .forge-guide/adapters/github-actions/posting-rules.md for what to output.
-            Run ${{ github.workspace }}/.forge-guide/scripts/review-prep.sh ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} once before reading any diff, and read every HIGH file.
+            Run ${{ github.workspace }}/.forge-guide/scripts/review-prep.sh ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }} --diff once before reading any diff, and read every HIGH file.
             REPO: ${{ github.repository }}
             PR: ${{ github.event.pull_request.number }}
             BASE_SHA: ${{ github.event.pull_request.base.sha }}

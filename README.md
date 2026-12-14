@@ -172,7 +172,8 @@ Forge-guide/
 │   ├── flow-brief.md         # generation: map the existing flow, one batched question round, stop-and-ask triggers
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
 ├── review/
-│   ├── review-prompt.md      # single-pass review harness, references quality-gate + playbooks
+│   ├── review-prompt.md      # the review rubric (~2K tokens): flow, checks, severities, gate, output
+│   ├── detail/               # one file per situational case (re-review, threads, local, full template), read only when it applies
 │   └── regressions.md        # past review misses as replayable cases; replayed only when the rubric changes
 ├── evals/
 │   ├── README.md             # A/B protocol: tokens per task, recall, false positives (measure, do not estimate)

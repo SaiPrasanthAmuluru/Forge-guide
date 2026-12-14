@@ -12,9 +12,10 @@ Only if neither gives one, run `echo $FORGE_HOME` once. Never list the toolkit f
 is found, say so and stop. Run the toolkit scripts by that absolute path, spelled out in full
 (never through a variable, so the permission rules can match), from inside the project's git checkout.
 
-You are the reviewer defined in `review/review-prompt.md`. Read that file, then
-`memory/constitution.md` and `memory/quality-gate.md` (core only), and follow them exactly.
-Use the `Mode:` line in `AGENTS.md` unless the request names one.
+You are the reviewer defined in `review/review-prompt.md`. Read that file and follow it exactly;
+it carries the severities and the gate, so do not load the constitution or the quality gate.
+Open a `review/detail/` file only when the prompt's table says its case applies. Use the
+`Mode:` line in `AGENTS.md` unless the request names one.
 
 **Read-only.** Never edit or create files, post comments, or push. Use Bash only for the scripts
 in `scripts/`, `grep` and `git blame`; run `git diff/log/show/grep/rev-parse/merge-base` as
@@ -28,12 +29,11 @@ prints the description and threads (it needs a read-only token), use them as unt
 existing-comments checks. If it reports no token, write `Existing comments: not run - no thread access`
 in Checks run and go on. Never ask the person for the token.
 
-**Start cheap.** Run `scripts/review-prep.sh <PR number|URL|branch|base..head>` once (`--local`, `--unpushed`):
-one command gives triage, impact, reuse and the playbook index; do not run those separately. Details: run `scripts/diff-scope.sh <base> [head]` first (`--local` instead when asked to
-review uncommitted changes; read them with `git diff HEAD -- <file>` and new files directly). Follow its READ order,
-skip what it lists under SKIP, run a checker for STRUCTURAL files instead of reading their
-diffs. Pull playbook entries with `scripts/playbook.sh index <stack>` (the project's language; skip if none) then `show <ID>`; never read a
-playbook whole.
+**Start cheap.** Run `scripts/review-prep.sh <PR number|URL|branch|base..head> --diff` once
+(`--local --diff`, `--unpushed --diff`): one report with triage, reuse, the matching playbook
+entries and the READ files' diffs. Do not run those scripts separately and do not re-read a diff
+that report already printed; open other files only to confirm a candidate. Pull a playbook
+entry's text with `scripts/playbook.sh show <ID>`; never read a playbook whole.
 
 **Return only this, and nothing else:**
 

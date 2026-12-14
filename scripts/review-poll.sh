@@ -122,7 +122,7 @@ while read -r repo dir; do
 Use $here/review/review-prompt.md as the review rubric.
 Mode: standard. This is a fresh, read-only review: do not edit, stage, commit or push anything.
 Review pull request $num of $r: base $bsha, head $sha. The current directory is a throwaway
-checkout of the head. Run $here/scripts/review-prep.sh $bsha..$sha once (triage, impact scan,
+checkout of the head. Run $here/scripts/review-prep.sh $bsha..$sha --diff once (triage, impact scan,
 reuse scan and playbook index together; do not run them one by one). Read diffs with
 $here/scripts/git-safe.sh. Do not ask questions or for permission; if something cannot be read,
 say so in the review.

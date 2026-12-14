@@ -69,7 +69,7 @@ budget AGENTS.md 3500
 budget memory/workflow.md 9500
 budget memory/constitution.md 4500
 budget memory/quality-gate.md 11500
-budget review/review-prompt.md 31000
+budget review/review-prompt.md 9000
 deny="${FORGE_DENY_FILE:-$HOME/.forge/deny.txt}"
 if [ -f "$deny" ]; then
   echo "-- personal deny list"

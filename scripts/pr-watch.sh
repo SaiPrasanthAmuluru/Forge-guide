@@ -104,7 +104,7 @@ while read -r label dir; do
 Use $here/review/review-prompt.md as the review rubric.
 Mode: standard. This is a fresh, read-only review: do not edit, stage, commit or push anything.
 Review pull request $n in the current checkout.
-Run $here/scripts/review-prep.sh $n once (it resolves the PR, then runs the triage, impact scan,
+Run $here/scripts/review-prep.sh $n --diff once (it resolves the PR, then runs the triage, impact scan,
 reuse scan and playbook index together; do not run them one by one). Do not ask questions or for
 permission; if something cannot be read, say so in the review. $tn
 Return only the finished review as Markdown, starting with the "Reviewed:" header line.

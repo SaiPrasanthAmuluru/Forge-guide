@@ -58,7 +58,7 @@ cat > "$tmp/request.md" <<REQ
 Use $here/review/review-prompt.md as the review rubric.
 Mode: $mode. This is a fresh, read-only review: do not edit, stage, commit or push anything.
 Review the change from base $b to head $h${pr:+ (pull request $pr)} in the current checkout.
-Run $here/scripts/review-prep.sh $b..$h once (it runs the triage, impact scan, reuse scan and
+Run $here/scripts/review-prep.sh $b..$h --diff once (it runs the triage, impact scan, reuse scan and
 playbook index together; do not run them one by one). Do not ask questions or for permission; if
 something cannot be read, say so in the review.
 Your entire output will be posted as a pull request comment: return only the finished review as

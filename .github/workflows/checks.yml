@@ -685,7 +685,11 @@ jobs:
           grep -q '| old1 | .* | review | 1 / ' "$L" || { echo "review run not detected"; cat "$L"; exit 1; }
           [ ! -e "$n/.forge" ] || { echo "wrote into a non-git folder"; exit 1; }
           # handled transcripts are skipped next start; a changed one is logged again
-          cp "$L" "$w/before"; sleep 1; ev SessionStart; sleep 2
+          grep -q '^nogit.jsonl ' "$w/.forge/logs/.session-seen" || { echo "non-git transcript not marked"; exit 1; }
+          printf '{"type":"user","sessionId":"chat3","cwd":"%s","timestamp":"2026-12-10T10:00:00Z","message":{"role":"user","content":"hi"}}\n' "$w" > "$w/tr/chat3.jsonl"
+          cp "$L" "$w/before"; ev SessionStart
+          for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^chat3.jsonl ' "$w/.forge/logs/.session-seen" && break; sleep 1; done
+          grep -q '^chat3.jsonl ' "$w/.forge/logs/.session-seen" || { echo "chat-only transcript not marked"; exit 1; }
           cmp -s "$L" "$w/before" || { echo "re-logged an unchanged transcript"; exit 1; }
           ev SessionEnd; ev SessionEnd
           [ "$(grep -c '| cur2 |' "$L")" = 1 ] || { echo "resumed session duplicated"; exit 1; }

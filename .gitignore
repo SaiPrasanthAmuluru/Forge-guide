@@ -2,5 +2,6 @@
 *.log
 node_modules/
 # personal, written automatically per session
-logs/session-ledger.md
-logs/metrics.md
+logs/session-ledger.md*
+logs/metrics.*
+logs/.session-*

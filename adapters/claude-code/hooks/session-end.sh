@@ -17,7 +17,8 @@ set -u
 fh="${FORGE_HOME:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 [ -x "$fh/scripts/session-ledger.sh" ] || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
-if [ "$#" -gt 0 ]; then list="$(printf '%s\n' "$@")"; cwd_in=""
+if [ "${1:-}" = --stdin ]; then list="$(cat)"; cwd_in="${FORGE_CATCHUP_CWD:-}"   # background catch-up
+elif [ "$#" -gt 0 ]; then list="$(printf '%s\n' "$@")"; cwd_in=""
 else
   input="$(cat)"
   list="$(printf '%s' "$input" | python3 -I -c 'import json,sys
@@ -50,8 +51,7 @@ for t in sorted(c, key=os.path.getmtime, reverse=True)[:20]: print(t)
 CATCHUP
 )"
     [ -n "$list" ] || exit 0
-    # shellcheck disable=SC2086 # transcript paths have no spaces
-    ( "$0" $list </dev/null >/dev/null 2>&1 & ) ; exit 0
+    ( printf '%s\n' "$list" | FORGE_CATCHUP_CWD="$cwd_in" "$0" --stdin >/dev/null 2>&1 & ) ; exit 0
   fi
 fi
 printf '%s\n' "$list" | { logged=""; while IFS= read -r t; do
@@ -146,8 +146,13 @@ print("\t".join(str(x) for x in [
     files_read(sorted(x for x in r if not x.startswith("logs/"))), s["cwd"]]))
 PY
 )" || continue
-  cwd="$(printf '%s' "$row" | awk -F'\t' '{ print $NF }')"; [ -n "$cwd" ] || cwd="${cwd_in:-}"
-  [ -n "$cwd" ] && [ -d "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
+  cwd="$(printf '%s' "$row" | awk -F'\t' '{ print $NF }')"
+  # nothing to log (no tool calls) or a folder outside git: mark it handled in the catch-up
+  # project's state, so it is not parsed again on every start
+  if [ -z "$cwd" ] || ! { [ -d "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1; }; then
+    [ -n "${cwd_in:-}" ] && [ -d "$cwd_in" ] && ( cd "$cwd_in" && "$fh/scripts/session-ledger.sh" seen "$(basename "$t")" "$mark" ) >/dev/null 2>&1
+    continue
+  fi
   # a session with nothing to log (no tool calls) is still marked handled, so catch-up skips it
   if [ -z "$row" ] || ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add --no-refresh ) >/dev/null 2>&1; then
     ( cd "$cwd" && "$fh/scripts/session-ledger.sh" seen "$(basename "$t")" "$mark" ) >/dev/null 2>&1

@@ -21,11 +21,15 @@ sdir="$(cd "$(dirname "$0")" && pwd)"   # not "here": _state.sh sets that to the
 . "$sdir/_state.sh"
 f="$state/logs/session-ledger.md"
 seen="$state/logs/.session-seen"
-# One writer at a time (sessions can end together); a lock held over ten seconds is taken as stale.
+# One writer at a time (sessions can end together); a lock held over ten seconds is taken as
+# stale and moved aside atomically, so only one waiter breaks it. A holder that outlived its
+# lock may still remove the new one on exit; that needs a holder stuck for ten seconds, and the
+# worst case is one interleaved write, so it is accepted.
 lock="$state/logs/.session-lock"
 take_lock() { mkdir -p "$state/logs" || exit 1; i=0
   until mkdir "$lock" 2>/dev/null; do
-    i=$((i + 1)); [ "$i" -le 50 ] || { rm -rf "$lock"; mkdir "$lock" 2>/dev/null && break; exit 1; }
+    i=$((i + 1))
+    if [ "$i" -gt 50 ]; then mv "$lock" "$lock.stale.$$" 2>/dev/null && rm -rf "$lock.stale.$$"; i=0; fi
     sleep 0.2 2>/dev/null || sleep 1
   done; trap 'rmdir "$lock" 2>/dev/null' EXIT; }
 refresh() { tmp="$(mktemp "$state/logs/metrics.XXXXXX")" || return 1

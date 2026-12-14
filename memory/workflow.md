@@ -75,9 +75,8 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
 
 ## Working without interruptions
 
-Generation and review both run on their own. Never commit, stage, push, create a branch or open a
-PR unless the developer asked for that exact action; do not ask whether to do it either - say the
-work is ready and stop. Do not ask for permission for anything inside the task: reading files,
+Generation and review both run on their own (the hard limits in `AGENTS.md` still hold). Do not
+ask for permission for anything inside the task: reading files,
 searching, running the toolkit scripts and read-only git, and (generation) editing the files the
 spec names. Ask only when the agent truly cannot proceed alone: a missing requirement that changes
 what gets built, an action outside the task or the project folder, or something that cannot be
@@ -114,15 +113,9 @@ Use `skills/session-report.md` for one consolidated report after several tasks/r
 
 ## Working agreement
 
-- Don't run builds, test suites or anything that changes the developer's checkout unless
-  asked; the developer runs builds. Say what should be run and what to paste back. The
-  read-only toolkit scripts (`playbook.sh`, `diff-scope.sh`, `check-context-freshness.sh`)
-  are part of the workflow and are fine.
 - Report "author pass complete, independent pass pending" until the independent pass runs;
   not "done".
 - Don't start a fix the developer didn't ask for, especially on the send/save path; propose it.
-- Code stays local: no third-party services for source or diffs, and install or connect
-  nothing unasked (`memory/constitution.md`, `context/context-scan.md`).
 - Log the task with `scripts/ledger-append.sh` when it ends. Also log the work behind it:
   `outcome: accepted|edited|rejected` in the ledger Notes once the developer has looked at the result,
   `scripts/phase-log.sh` per phase (tokens, files read, why more context was needed) and

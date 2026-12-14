@@ -70,6 +70,8 @@ budget memory/workflow.md 9500
 budget memory/constitution.md 4500
 budget memory/quality-gate.md 11500
 budget review/review-prompt.md 9000
+echo "-- token budget per load path (context/load-profiles.txt)"
+scripts/token-budget.sh --check | sed 's/^/  /' || fail "a load path is over its token budget"
 deny="${FORGE_DENY_FILE:-$HOME/.forge/deny.txt}"
 if [ -f "$deny" ]; then
   echo "-- personal deny list"

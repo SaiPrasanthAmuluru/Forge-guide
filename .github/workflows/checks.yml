@@ -654,6 +654,16 @@ jobs:
           printf '%s\n' "$out" | grep -q 'did not change: src/zzz.txt' || { printf '%s\n' "$out"; exit 1; }
           echo "E3 verify-spec ok"
 
+      - name: token-budget sums each load path and fails one over budget
+        run: |
+          set -e
+          scripts/token-budget.sh --check
+          scripts/token-budget.sh --base HEAD | grep -q '^review  *[0-9]* *[0-9]* *0 '
+          p="$(mktemp)"; printf 'tiny\t1\tAGENTS.md\n' > "$p"
+          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > o.txt; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'tiny .*OVER' o.txt || { cat o.txt; exit 1; }
+          echo "F5 ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

@@ -1,0 +1,8 @@
+# Load profiles: what an agent reads before any project file, per path. scripts/token-budget.sh
+# sums them (about 4 bytes per token) and fails when a profile passes its budget.
+# profile<TAB>budget-tokens<TAB>files (space-separated; the worst case for that path)
+every-session	1000	AGENTS.md
+lite	1000	AGENTS.md
+full-generation	10500	AGENTS.md memory/workflow.md memory/constitution.md memory/quality-gate.md context/flow-brief.md skills/new-feature.md
+review	2500	review/review-prompt.md
+review-worst-case	5000	review/review-prompt.md review/detail/re-review.md review/detail/existing-comments.md review/detail/finding-template.md review/detail/questions-design.md

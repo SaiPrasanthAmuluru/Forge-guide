@@ -5,7 +5,7 @@ description: "Use when asked to review a pull request, a commit range, unpushed 
 
 This is a thin wrapper. The review rubric lives in one place, the toolkit files below.
 
-1. Read `$FORGE_HOME/AGENTS.md` ("Reviewing a diff") if it has not been read in this session.
+1. Read `$FORGE_HOME/memory/workflow.md` ("Reviewing a diff") if it has not been read in this session.
 2. Prefer the read-only `forge-reviewer` subagent, so the review runs in a fresh context and
    counts as the independent pass: `forge-reviewer: review <base>..<head>` (or the PR number).
 3. Doing it here instead: run `$FORGE_HOME/scripts/review-prep.sh <PR | base..head | --local>`

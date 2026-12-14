@@ -27,7 +27,7 @@ Tiers:
 ## Spec discipline [HARD] - last-verified: <date>
 
 - No implementation code without an accompanying `spec.md` for the feature/fix, unless the
-  change is a one-line trivial fix explicitly marked as such by the human.
+  change fits the lite path in `AGENTS.md` (small, no risk path, no shared contract).
 - All `[NEEDS CLARIFICATION]` markers must be resolved before task breakdown begins.
 
 ## Developer control [HARD] - last-verified: <date>

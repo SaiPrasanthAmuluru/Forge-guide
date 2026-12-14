@@ -154,10 +154,12 @@ recall on known issues, false positives).
 
 ```text
 Forge-guide/
-├── AGENTS.md                 # the single entry point for any agent
+├── AGENTS.md                 # always loaded (~700 tokens): four rules, hard limits, lite/full/review path
 ├── CLAUDE.md                 # imports AGENTS.md + a few Claude Code notes
 ├── CONTRIBUTING.md           # lint gate and the release checklist (tag first, then bump pins)
 ├── memory/
+│   ├── workflow.md           # full path only: load order, spec gate, map -> flow -> code, review, handoff
+│   ├── maintenance.md        # only when changing the toolkit itself
 │   ├── constitution.md       # tiered, dated, non-negotiable-vs-suggested rules
 │   ├── quality-gate.md       # CORE rulebook (~2K tokens): severity, gate, modes, mandatory checks
 │   └── quality-gate-detail.md # rationale + incidents; read one section on demand, never at start

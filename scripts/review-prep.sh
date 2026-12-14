@@ -8,7 +8,9 @@
 # Usage: scripts/review-prep.sh <PR number | PR URL | source-branch [target] | base..head>
 #        scripts/review-prep.sh --local        # uncommitted work (staged, unstaged, new files)
 #        scripts/review-prep.sh --unpushed     # commits not on the upstream branch yet
-# Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK, TIMINGS.
+#        add --diff to append the READ files' diffs (one report instead of a read per file)
+# Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK (the entries that match
+# the change; the full index on request), TIMINGS, and DIFF with --diff.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
 # Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
 #   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
@@ -17,10 +19,10 @@
 #   says so and the review goes on.
 # Bash 3.2 / BSD safe.
 set -u
-force=0; args=()
-for a in "$@"; do if [ "$a" = "--force" ]; then force=1; else args+=("$a"); fi; done
+force=0; withdiff=0; args=()
+for a in "$@"; do case "$a" in --force) force=1 ;; --diff) withdiff=1 ;; *) args+=("$a") ;; esac; done
 set -- ${args[@]+"${args[@]}"}
-[ "$#" -ge 1 ] || { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
@@ -110,12 +112,40 @@ echo "-- TRIAGE (diff-scope) --"; cat "$TD/triage.out"
 echo; echo "-- IMPACT --"; if [ "$IMPACT" = 1 ]; then cat "$TD/impact.out"; else echo "off (FORGE_IMPACT=1 to run). For a declaration the change removes or renames, run impact.sh --symbols <names>."; fi
 echo; echo "-- REUSE --"; cat "$TD/reuse.out"
 echo; echo "-- PLAYBOOK --"
+# The task words for playbook.sh suggest: changed paths plus the commonest identifiers on added lines.
 if [ -s "$TD/stacks.txt" ]; then
-  while IFS= read -r s; do echo "stack: $s (pull entries with: $here/playbook.sh show <ID>)"; "$here/playbook.sh" index "$s" 2>/dev/null; done < "$TD/stacks.txt"
+  if [ "$mode" = local ]; then git diff -U0 --no-color HEAD > "$TD/added.diff" 2>/dev/null
+  else git diff -U0 --no-color "$base...$head" > "$TD/added.diff" 2>/dev/null; fi
+  words="$( { tr '/._-' '    ' < "$TD/files.txt"; grep '^+[^+]' "$TD/added.diff" | head -n 400 | tr -c 'A-Za-z0-9_\n' ' ' | tr ' ' '\n'; } \
+    | grep -E '^[A-Za-z][A-Za-z0-9_]{3,}$' | sort | uniq -c | sort -rn | head -n 60 | awk '{ printf "%s ", $2 }')"
+  while IFS= read -r s; do
+    echo "stack: $s - entries that match this change (full list: $here/playbook.sh index $s; text: $here/playbook.sh show <ID>)"
+    "$here/playbook.sh" suggest "$words" "$s" 2>/dev/null
+  done < "$TD/stacks.txt"
 else
   echo "no playbook matches the changed files; skip playbooks."
 fi
 echo; echo "-- TIMINGS (seconds; scans ran at the same time, total $(( $(now) - start ))) --"
 for n in triage impact reuse; do printf '%s %s  ' "$n" "$(cat "$TD/$n.sec" 2>/dev/null || echo ?)"; done; echo
 echo
-echo "Next: read the diff of the READ files in the TRIAGE order (batches of several files per git diff call, not whole files), then confirm candidates from IMPACT and REUSE. Name what is under NOT REACHED in the review. Do not re-run these scripts."
+if [ "$withdiff" = 1 ]; then
+  # READ rows end in "tok  <path>"; HIGH files come first in triage order.
+  awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$TD/triage.out" > "$TD/read.txt"
+  cap=$(( BUDGET > 0 ? BUDGET * 3 : 100000 ))
+  echo; echo "-- DIFF (READ files, triage order; at most $cap lines) --"
+  {
+    while IFS= read -r f; do
+      if [ "$mode" = local ]; then
+        if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git diff -U3 --no-color HEAD -- "$f"
+        else printf 'new file: %s\n' "$f"; sed 's/^/+/' "$f" 2>/dev/null; fi
+      else git diff -U3 --no-color "$base...$head" -- "$f"; fi
+    done < "$TD/read.txt"
+  } > "$TD/diff.out" 2>/dev/null
+  n="$(wc -l < "$TD/diff.out" | tr -d ' ')"
+  head -n "$cap" "$TD/diff.out"
+  [ "$n" -le "$cap" ] || echo "(diff cut at $cap of $n lines: read the rest with git-safe.sh diff, naming the files)"
+  echo
+  echo "Next: walk the categories over the DIFF above, then confirm candidates from IMPACT and REUSE with targeted reads. Name what is under NOT REACHED in the review. Do not re-run these scripts."
+else
+  echo "Next: read the diff of the READ files in the TRIAGE order (batches of several files per git diff call, not whole files), then confirm candidates from IMPACT and REUSE. Name what is under NOT REACHED in the review. Do not re-run these scripts."
+fi

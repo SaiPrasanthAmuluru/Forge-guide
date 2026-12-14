@@ -99,3 +99,38 @@ END{
   print "- Loaded but never hit by a finding (prune or keep, decide on more data):" (lo==""?" none":lo)
  }
 }' "$t" "$p" "$fl"
+
+# Sessions: written automatically by the session-end hook (scripts/session-ledger.sh).
+sl="$state/logs/session-ledger.md"
+echo
+echo "## Sessions (automatic)"
+if [ ! -f "$sl" ]; then echo "No session-ledger rows yet: the session-end hook writes one per session (adapters/)."; exit 0; fi
+awk -F'|' -v since="$since" '
+function trim(s){gsub(/^[ \t]+|[ \t]+$/,"",s);return s}
+function med(a, n,   i, j, t){ for(i=2;i<=n;i++){t=a[i];for(j=i-1;j>=1&&a[j]>t;j--)a[j+1]=a[j];a[j+1]=t} return n? (n%2? a[(n+1)/2] : (a[n/2]+a[n/2+1])/2) : 0 }
+function k(x){ return x>=1000000? sprintf("%.1fM", x/1000000) : x>=1000? sprintf("%.0fk", x/1000) : sprintf("%d", x) }
+{ d=trim($2); if(d !~ /^[0-9][0-9][0-9][0-9]-/ || d<since) next
+  n++; day[n]=substr(d,1,10); tot[n]=trim($15)+0; act[n]=trim($7)+0; tc[n]=trim($9)+0; inp+=trim($10); cr+=trim($11); out+=trim($12); fr_[n]=trim($10)+trim($12)
+  pth=trim($16); pc[pth]++; pt[pth]+=tot[n]; proj[trim($4)]++; sid[n]=trim($3) " " trim($4) " " d
+  split(trim($17), r, / *\/ */); if(r[1]+0>0){ rv+=r[1]; rn++; rmin[rn]=r[2]+0; sub(/k tok/,"",r[3]); rtok[rn]=r[3]*1000; rcalls[rn]=r[4]+0 }
+  m=split(trim($18), fs, " "); for(i=1;i<=m;i++) if(fs[i]!="-") fr[fs[i]]++
+  if(day[n]>last) last=day[n] }
+END {
+  if(n==0){ print "No sessions in this period."; exit }
+  for(i=1;i<=n;i++){ T[i]=fr_[i]; A[i]=act[i]; C[i]=tc[i]; all+=tot[i] }
+  printf "%d sessions. Per session (main context): median %s fresh tokens (input, cache writes, output), %.0f active min, %d tool calls.\n", n, k(med(T,n)), med(A,n), med(C,n)
+  printf "All tokens incl. cache reads and subagents: %s. Fresh: %s input + %s output.\n", k(all), k(inp), k(out)
+  if(inp+cr>0) printf "Cache reads are %.0f%% of input (billed far below fresh input): the higher, the cheaper each turn.\n", 100*cr/(inp+cr)
+  print ""; print "| Path | Sessions | Avg tokens (all) |"; print "|---|---|---|"
+  for(p in pc) printf "| %s | %d | %s |\n", p, pc[p], k(pt[p]/pc[p])
+  if(rn>0){ for(i=1;i<=rn;i++){ RM[i]=rmin[i]; RT[i]=rtok[i]; RC[i]=rcalls[i] }
+    printf "\nReviews: %d in %d sessions; per review median %.1f active min, %s tokens, %d tool calls.\n", rv, rn, med(RM,rn), k(med(RT,rn)), med(RC,rn) }
+  # trend: the 7 days up to the newest row against the 7 before
+  cmd="date -j -f %Y-%m-%d " last " +%s 2>/dev/null || date -d " last " +%s"; cmd | getline lastsec; close(cmd)
+  for(i=1;i<=n;i++){ c="date -j -f %Y-%m-%d " day[i] " +%s 2>/dev/null || date -d " day[i] " +%s"; c | getline s; close(c); age=(lastsec-s)/86400
+    if(age<7){ a1++; t1+=tot[i] } else if(age<14){ a2++; t2+=tot[i] } }
+  if(a1 && a2) printf "\nTrend: last 7 days %d sessions at %s tokens each; the 7 before %d at %s (%+.0f%%).\n", a1, k(t1/a1), a2, k(t2/a2), 100*((t1/a1)/(t2/a2)-1)
+  print "\nToolkit files read most (prune what is read often but never helps; see the findings ledger):"
+  for(f in fr) printf "%d %s\n", fr[f], f | "sort -rn | head -n 10 | sed \"s/^/- /\""
+  close("sort -rn | head -n 10 | sed \"s/^/- /\"")
+}' "$sl"

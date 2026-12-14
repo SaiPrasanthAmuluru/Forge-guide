@@ -206,7 +206,8 @@ Forge-guide/
 │   ├── ledger-append.sh      # one-command token-ledger row (per task)
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
-│   ├── report-metrics.sh     # reads the three ledgers: tokens by type/phase, escapes, precision, playbook hits
+│   ├── report-metrics.sh     # reads the ledgers: tokens by type/phase, escapes, precision, playbook hits, sessions
+│   ├── session-ledger.sh     # one row per agent session (written by a session-end hook); refreshes logs/metrics.md
 │   ├── playbook.sh           # index / show <ID> / find <kw> / suggest "<task>" - read entries, not the file
 │   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only

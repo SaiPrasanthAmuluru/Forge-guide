@@ -667,6 +667,23 @@ jobs:
           [ "$rc" = 1 ] && grep -q 'missing no-such-file.md' o.txt && grep -q '^later ' o.txt || { echo "missing file passed"; cat o.txt; exit 1; }
           echo "F5 ok"
 
+      - name: session-end hook logs each session once and refreshes the report
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; w="$(mktemp -d)"; git -C "$w" init -q; mkdir "$w/tr"
+          mk() { printf '{"type":"user","sessionId":"%s","cwd":"%s","timestamp":"2026-12-10T10:00:00Z","message":{"role":"user","content":"fix it"}}\n' "$1" "$w"
+                 for i in 1 2; do printf '{"type":"assistant","sessionId":"%s","cwd":"%s","timestamp":"2026-12-10T10:03:00Z","message":{"id":"m1","model":"m","usage":{"input_tokens":100,"cache_creation_input_tokens":50,"cache_read_input_tokens":1000,"output_tokens":20},"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s/AGENTS.md"}}]}}\n' "$1" "$w" "$R"; done; }
+          mk old1 > "$w/tr/old1.jsonl"; mk cur2 > "$w/tr/cur2.jsonl"
+          ev() { printf '{"session_id":"cur2","transcript_path":"%s/tr/cur2.jsonl","cwd":"%s","hook_event_name":"%s"}' "$w" "$w" "$1" | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-end.sh"; }
+          ev SessionStart; L="$w/.forge/logs/session-ledger.md"
+          grep -q '| old1 |' "$L" && ! grep -q '| cur2 |' "$L" || { echo "catch-up"; cat "$L"; exit 1; }
+          ev SessionEnd; ev SessionEnd
+          [ "$(grep -c '| cur2 |' "$L")" = 1 ] || { echo "resumed session duplicated"; exit 1; }
+          grep -q '| cur2 | .* | 150 | 1000 | 20 |' "$L" || { echo "usage not counted once per message"; cat "$L"; exit 1; }
+          grep -q '^## Sessions (automatic)' "$w/.forge/logs/metrics.md" && grep -q '^2 sessions' "$w/.forge/logs/metrics.md" || { echo "report not refreshed"; exit 1; }
+          printf '{"transcript_path":"/nope","cwd":"/nope","hook_event_name":"SessionEnd"}' | "$R/adapters/claude-code/hooks/session-end.sh"; echo "never blocks: $?"
+          echo "G1 ok"
+
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
 

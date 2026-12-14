@@ -31,7 +31,8 @@ except Exception: pass' 2>/dev/null)"
 try: print(json.load(sys.stdin).get("hook_event_name",""))
 except Exception: pass' 2>/dev/null)"
   if [ "$event" = SessionStart ]; then
-    [ -n "$list" ] && [ -d "$cwd_in" ] || exit 0
+    # only a git checkout has a state folder; never create .forge anywhere else
+    [ -n "$list" ] && [ -d "$cwd_in" ] && git -C "$cwd_in" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
     seen="$(cd "$cwd_in" && "$fh/scripts/session-ledger.sh" seen-path 2>/dev/null)"
     list="$(python3 -I - "$list" "$seen" <<'CATCHUP' 2>/dev/null
 import glob, os, sys
@@ -154,7 +155,7 @@ PY
     continue
   fi
   # a session with nothing to log (no tool calls) is still marked handled, so catch-up skips it
-  if [ -z "$row" ] || ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add --no-refresh ) >/dev/null 2>&1; then
+  if ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add --no-refresh ) >/dev/null 2>&1; then
     ( cd "$cwd" && "$fh/scripts/session-ledger.sh" seen "$(basename "$t")" "$mark" ) >/dev/null 2>&1
     case " $logged " in *" $cwd "*) ;; *) logged="$logged $cwd" ;; esac
   fi

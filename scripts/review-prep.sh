@@ -133,7 +133,9 @@ echo
 if [ "$withdiff" = 1 ]; then
   # READ rows end in "tok  <path>"; HIGH files come first in triage order.
   awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$TD/triage.out" > "$TD/read.txt"
-  cap=$(( BUDGET > 0 ? BUDGET * 3 : 100000 )); capb=$(( cap * 160 ))
+  # The READ files are already within the read budget (changed lines); allow 2x for context lines
+  # and about 100 bytes a line, so the report stays near what the triage planned to read.
+  cap=$(( BUDGET > 0 ? BUDGET * 2 : 100000 )); capb=$(( BUDGET > 0 ? BUDGET * 100 : 10000000 ))
   echo; echo "-- DIFF (READ files, triage order; at most $cap lines or $capb bytes) --"
   {
     while IFS= read -r f; do

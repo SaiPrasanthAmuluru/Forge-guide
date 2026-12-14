@@ -675,8 +675,18 @@ jobs:
                  for i in 1 2; do printf '{"type":"assistant","sessionId":"%s","cwd":"%s","timestamp":"2026-12-10T10:03:00Z","message":{"id":"m1","model":"m","usage":{"input_tokens":100,"cache_creation_input_tokens":50,"cache_read_input_tokens":1000,"output_tokens":20},"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s/AGENTS.md"}}]}}\n' "$1" "$w" "$R"; done; }
           mk old1 > "$w/tr/old1.jsonl"; mk cur2 > "$w/tr/cur2.jsonl"
           ev() { printf '{"session_id":"cur2","transcript_path":"%s/tr/cur2.jsonl","cwd":"%s","hook_event_name":"%s"}' "$w" "$w" "$1" | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-end.sh"; }
+          # a reviewer subagent of old1, and a session from a folder that is not a git checkout
+          mkdir -p "$w/tr/old1/subagents"; mk old1 > "$w/tr/old1/subagents/agent-r1.jsonl"
+          printf '{"agentType":"forge-reviewer"}' > "$w/tr/old1/subagents/agent-r1.meta.json"
+          n="$(mktemp -d)"; mk nogit | sed "s#\"cwd\":\"$w\"#\"cwd\":\"$n\"#" > "$w/tr/nogit.jsonl"
           ev SessionStart; L="$w/.forge/logs/session-ledger.md"
+          for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "$w/.forge/logs/metrics.md" ] && break; sleep 1; done
           grep -q '| old1 |' "$L" && ! grep -q '| cur2 |' "$L" || { echo "catch-up"; cat "$L"; exit 1; }
+          grep -q '| old1 | .* | review | 1 / ' "$L" || { echo "review run not detected"; cat "$L"; exit 1; }
+          [ ! -e "$n/.forge" ] || { echo "wrote into a non-git folder"; exit 1; }
+          # handled transcripts are skipped next start; a changed one is logged again
+          cp "$L" "$w/before"; sleep 1; ev SessionStart; sleep 2
+          cmp -s "$L" "$w/before" || { echo "re-logged an unchanged transcript"; exit 1; }
           ev SessionEnd; ev SessionEnd
           [ "$(grep -c '| cur2 |' "$L")" = 1 ] || { echo "resumed session duplicated"; exit 1; }
           grep -q '| cur2 | .* | 150 | 1000 | 20 |' "$L" || { echo "usage not counted once per message"; cat "$L"; exit 1; }

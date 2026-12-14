@@ -5,9 +5,10 @@
 # row), then rewrites <state>/logs/metrics.md with scripts/report-metrics.sh. No command to run.
 #
 # Hook use: reads {"session_id","transcript_path","cwd","hook_event_name"} on stdin. As SessionEnd
-# it logs that session. As SessionStart (startup) it catches up: earlier transcripts of the same
-# project changed since the ledger was last written are logged, because a session left open in a
-# desktop app may never send SessionEnd. Each run takes well under a second per transcript.
+# it logs that session. As SessionStart (startup) it catches up in the background, so the start
+# never waits: the 20 most recent earlier transcripts of the same project whose size or time
+# changed since they were last handled (<state>/logs/.session-seen) are logged, because a session
+# left open in a desktop app may never send SessionEnd. The report is rewritten once per run.
 # By hand:  session-end.sh <transcript.jsonl>...   (backfill earlier sessions; same rules)
 # Logs only sessions run inside a git checkout and with at least one tool call. Never blocks the
 # session: every failure exits 0. FORGE_SESSION_LOG=off turns it off. Needs python3.
@@ -28,18 +29,34 @@ except Exception: pass' 2>/dev/null)"
   event="$(printf '%s' "$input" | python3 -I -c 'import json,sys
 try: print(json.load(sys.stdin).get("hook_event_name",""))
 except Exception: pass' 2>/dev/null)"
-  if [ "$event" = SessionStart ] && [ -n "$list" ] && [ -d "$cwd_in" ]; then
-    ledger="$(cd "$cwd_in" && "$fh/scripts/session-ledger.sh" path 2>/dev/null)"
-    cur="$list"; list=""
-    for t in "$(dirname "$cur")"/*.jsonl; do
-      [ -f "$t" ] && [ "$t" != "$cur" ] || continue
-      if [ -z "$ledger" ] || [ ! -f "$ledger" ] || [ "$t" -nt "$ledger" ]; then list="$list$t
-"; fi
-    done
+  if [ "$event" = SessionStart ]; then
+    [ -n "$list" ] && [ -d "$cwd_in" ] || exit 0
+    seen="$(cd "$cwd_in" && "$fh/scripts/session-ledger.sh" seen-path 2>/dev/null)"
+    list="$(python3 -I - "$list" "$seen" <<'CATCHUP' 2>/dev/null
+import glob, os, sys
+cur, seen = sys.argv[1], sys.argv[2]
+done = {}
+try:
+    for line in open(seen):
+        p = line.split()
+        if len(p) == 2: done[p[0]] = p[1]
+except OSError:
+    pass
+def key(t):
+    st = os.stat(t); return "%d-%d" % (st.st_mtime, st.st_size)
+c = [t for t in glob.glob(os.path.join(os.path.dirname(cur), "*.jsonl")) if t != cur]
+c = [t for t in c if done.get(os.path.basename(t)) != key(t)]
+for t in sorted(c, key=os.path.getmtime, reverse=True)[:20]: print(t)
+CATCHUP
+)"
+    [ -n "$list" ] || exit 0
+    # shellcheck disable=SC2086 # transcript paths have no spaces
+    ( "$0" $list </dev/null >/dev/null 2>&1 & ) ; exit 0
   fi
 fi
-printf '%s\n' "$list" | while IFS= read -r t; do
+printf '%s\n' "$list" | { logged=""; while IFS= read -r t; do
   [ -f "$t" ] || continue
+  mark="$(python3 -I -c 'import os,sys; st=os.stat(sys.argv[1]); print("%d-%d" % (st.st_mtime, st.st_size))' "$t" 2>/dev/null)"
   row="$(FORGE_HOME="$fh" python3 -I - "$t" <<'PY' 2>/dev/null
 import glob, json, os, sys, datetime
 t = sys.argv[1]; fh = os.environ.get("FORGE_HOME", "")
@@ -51,7 +68,8 @@ def entries(path):
             continue
 def ts(s):
     try:
-        return datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        x = datetime.datetime.fromisoformat(s.replace("Z", "+00:00"))
+        return x if x.tzinfo else x.replace(tzinfo=datetime.timezone.utc)
     except Exception:
         return None
 def scan(path):
@@ -108,6 +126,12 @@ for f in sorted(glob.glob(os.path.join(os.path.splitext(t)[0], "subagents", "age
         kind = ""
     if kind == "forge-reviewer" or "review-prompt.md" in " ".join(a["reads"]):
         rev.append((a["active"], tok, a["tools"]))
+def files_read(names, cap=400):
+    out = []
+    for x in names:
+        if len(" ".join(out + [x])) > cap: break
+        out.append(x)
+    return " ".join(out) or "-"
 r = s["reads"]
 path = ("review" if rev or "review/review-prompt.md" in r else
         "full" if "memory/workflow.md" in r else
@@ -119,12 +143,16 @@ print("\t".join(str(x) for x in [
     s["sid"][:8], os.path.basename(s["cwd"]), s["model"] or "-",
     "%.0f" % s["wall"], "%.0f" % s["active"], s["prompts"], s["tools"],
     u["in"] + u["cw"], u["cr"], u["out"], sub_n, sub_tok, total, path, revs,
-    " ".join(sorted(x for x in r if not x.startswith("logs/")))[:300] or "-", s["cwd"]]))
+    files_read(sorted(x for x in r if not x.startswith("logs/"))), s["cwd"]]))
 PY
 )" || continue
-  [ -n "$row" ] || continue
-  cwd="$(printf '%s' "$row" | awk -F'\t' '{ print $NF }')"; [ -n "$cwd" ] || cwd="$cwd_in"
-  [ -d "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
-  ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add ) >/dev/null 2>&1 || true
+  cwd="$(printf '%s' "$row" | awk -F'\t' '{ print $NF }')"; [ -n "$cwd" ] || cwd="${cwd_in:-}"
+  [ -n "$cwd" ] && [ -d "$cwd" ] && git -C "$cwd" rev-parse --is-inside-work-tree >/dev/null 2>&1 || continue
+  # a session with nothing to log (no tool calls) is still marked handled, so catch-up skips it
+  if [ -z "$row" ] || ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add --no-refresh ) >/dev/null 2>&1; then
+    ( cd "$cwd" && "$fh/scripts/session-ledger.sh" seen "$(basename "$t")" "$mark" ) >/dev/null 2>&1
+    case " $logged " in *" $cwd "*) ;; *) logged="$logged $cwd" ;; esac
+  fi
 done
+for d in $logged; do ( cd "$d" && "$fh/scripts/session-ledger.sh" refresh ) >/dev/null 2>&1; done; }
 exit 0

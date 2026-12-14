@@ -53,7 +53,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/session-end.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
+            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/session-end.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0",
+            "timeout": 30
           }
         ]
       }
@@ -73,7 +74,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/session-end.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
+            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/session-end.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0",
+            "timeout": 30
           }
         ]
       }

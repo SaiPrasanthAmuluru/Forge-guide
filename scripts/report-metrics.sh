@@ -112,7 +112,7 @@ function k(x){ return x>=1000000? sprintf("%.1fM", x/1000000) : x>=1000? sprintf
 { d=trim($2); if(d !~ /^[0-9][0-9][0-9][0-9]-/ || d<since) next
   n++; day[n]=substr(d,1,10); tot[n]=trim($15)+0; act[n]=trim($7)+0; tc[n]=trim($9)+0; inp+=trim($10); cr+=trim($11); out+=trim($12); fr_[n]=trim($10)+trim($12)
   pth=trim($16); pc[pth]++; pt[pth]+=tot[n]; proj[trim($4)]++; sid[n]=trim($3) " " trim($4) " " d
-  split(trim($17), r, / *\/ */); if(r[1]+0>0){ rv+=r[1]; rn++; rmin[rn]=r[2]+0; sub(/k tok/,"",r[3]); rtok[rn]=r[3]*1000; rcalls[rn]=r[4]+0 }
+  split(trim($17), r, / *\/ */); if(r[1]+0>0){ rv+=r[1]; rs++; sub(/k tok/,"",r[3]); for(j=1;j<=r[1];j++){ rn++; rmin[rn]=r[2]+0; rtok[rn]=r[3]*1000; rcalls[rn]=r[4]+0 } }
   m=split(trim($18), fs, " "); for(i=1;i<=m;i++) if(fs[i]!="-") fr[fs[i]]++
   if(day[n]>last) last=day[n] }
 END {
@@ -124,7 +124,7 @@ END {
   print ""; print "| Path | Sessions | Avg tokens (all) |"; print "|---|---|---|"
   for(p in pc) printf "| %s | %d | %s |\n", p, pc[p], k(pt[p]/pc[p])
   if(rn>0){ for(i=1;i<=rn;i++){ RM[i]=rmin[i]; RT[i]=rtok[i]; RC[i]=rcalls[i] }
-    printf "\nReviews: %d in %d sessions; per review median %.1f active min, %s tokens, %d tool calls.\n", rv, rn, med(RM,rn), k(med(RT,rn)), med(RC,rn) }
+    printf "\nReviews: %d in %d sessions; per review (each counted at its session average) median %.1f active min, %s tokens, %d tool calls.\n", rv, rs, med(RM,rn), k(med(RT,rn)), med(RC,rn) }
   # trend: the 7 days up to the newest row against the 7 before
   cmd="date -j -f %Y-%m-%d " last " +%s 2>/dev/null || date -d " last " +%s"; cmd | getline lastsec; close(cmd)
   for(i=1;i<=n;i++){ c="date -j -f %Y-%m-%d " day[i] " +%s 2>/dev/null || date -d " day[i] " +%s"; c | getline s; close(c); age=(lastsec-s)/86400

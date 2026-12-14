@@ -66,6 +66,8 @@ fails, use another read-only route and still deliver the review, marked partial 
 - **Playbook sweep:** index titles against the candidates; `Playbook: <applied> | <considered>`.
 - **Simplicity:** unrequested features, options, single-caller abstractions and handling for
   impossible states are findings (MEDIUM when they add a public surface, else LOW).
+- **Sibling instances:** a fixed bug shape is searched for in the rest of the file and domain
+  (strict), the same file or type (standard), or direct neighbours (fast); name what was not checked.
 - **Proofread:** cut duplicates, unread claims, lines outside the change, inflated severity and
   vague changes. Re-read cited lines for MEDIUM+ (not in `fast`). `Proofread: <n> drafted, <m> dropped`.
 
@@ -94,6 +96,18 @@ vendored, generated, fixture and lockfile content. Never invent line numbers.
 - **MEDIUM** - SOLID/DRY, boundary violation, duplicate logic, poor error handling, a design
   question the diff cannot answer.
 - **LOW** - naming, spelling, style, readability. **NIT** - optional, never counts.
+
+HARD rules (a break is never below HIGH): no hardcoded secrets or logged PII; no source or diff
+sent to a third-party service and nothing installed unasked; no bypass of an existing auth,
+keychain or data-access pattern; no implementation without a spec unless the change fits the
+lite path in `AGENTS.md`; no change outside the files and lines the task names (unrequested
+refactor, rename, reformat, dependency or migration).
+
+Ratchet: the gate applies to new and changed code and to code whose behaviour the diff affects.
+A pre-existing issue nearby gets one NIT "found while you were here" and never blocks. Fewer,
+well-justified findings beat padding; do not flag idiomatic patterns. A mode changes only how
+much is searched, never the severities or the gate, and each narrowing it causes is disclosed
+in one line ("fast mode: sibling check limited to neighbours").
 
 Confidence High | Medium | Low on every finding; Low never lowers the severity. Verdict is
 arithmetic: any CRITICAL, HIGH or un-waived MEDIUM -> **Request changes**. **Approve with

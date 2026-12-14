@@ -8,8 +8,9 @@ printf '%s' "$input" | grep -Eq '"source"[[:space:]]*:[[:space:]]*"(compact|resu
 fh="${FORGE_HOME:-}"
 cat <<MSG
 Forge-guide reminder (context was compacted or resumed):
-- The workflow in ${fh:-\$FORGE_HOME}/AGENTS.md still applies: spec gate, map -> flow -> questions -> code,
-  impact and reuse scans, final-check, then an independent review pass.
+- ${fh:-\$FORGE_HOME}/AGENTS.md still applies: the four rules and the path. A lite task needs
+  only final-check; a full-path task follows ${fh:-\$FORGE_HOME}/memory/workflow.md (spec gate,
+  map -> flow -> questions -> code, scans, final-check, independent review).
 - Re-read .forge/session-state.md (or session-state.md in the toolkit) for where the task stands;
   re-read a file before editing it rather than trusting the summary.
 - Before finishing: ${fh:-\$FORGE_HOME}/scripts/final-check.sh --local must be clean for the current state.

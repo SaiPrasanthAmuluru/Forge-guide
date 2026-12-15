@@ -660,11 +660,11 @@ jobs:
           scripts/token-budget.sh --check
           scripts/token-budget.sh --base HEAD | grep -q '^review  *[0-9]* *[0-9]* *0 '
           p="$(mktemp)"; printf 'tiny\t1\tAGENTS.md\n' > "$p"
-          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > o.txt; rc=$?; set -e
-          [ "$rc" = 1 ] && grep -q 'tiny .*OVER' o.txt || { cat o.txt; exit 1; }
+          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > "$p.out"; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'tiny .*OVER' "$p.out" || { cat "$p.out"; exit 1; }
           printf 'gone\t9999\tAGENTS.md no-such-file.md\nlater\t9999\tAGENTS.md\n' > "$p"
-          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > o.txt; rc=$?; set -e
-          [ "$rc" = 1 ] && grep -q 'missing no-such-file.md' o.txt && grep -q '^later ' o.txt || { echo "missing file passed"; cat o.txt; exit 1; }
+          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > "$p.out"; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'missing no-such-file.md' "$p.out" && grep -q '^later ' "$p.out" || { echo "missing file passed"; cat "$p.out"; exit 1; }
           echo "F5 ok"
 
       - name: session-end hook logs each session once and refreshes the report
@@ -792,10 +792,11 @@ jobs:
           W="$GITHUB_WORKSPACE/scripts/pr-watch.sh"; t="$(mktemp -d)"; export FORGE_STATE_HOME="$t"
           FORGE_WATCH_NOW="09 3" "$W" --hours 10-20 --days 1-5; [ ! -e "$t/watch" ] || { echo "ran outside the hours"; exit 1; }
           FORGE_WATCH_NOW="12 6" "$W" --hours 10-20 --days 1-5; [ ! -e "$t/watch" ] || { echo "ran on a weekend"; exit 1; }
-          set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-20 --days 1-5 2>err.txt; rc=$?; set -e
-          [ "$rc" = 1 ] && grep -q 'watch-repos.txt' err.txt || { echo "did not run inside the window ($rc)"; cat err.txt; exit 1; }
+          set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-20 --days 1-5 2>"$t/err.txt"; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'watch-repos.txt' "$t/err.txt" || { echo "did not run inside the window ($rc)"; cat "$t/err.txt"; exit 1; }
           set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-25 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ]
           set +e; FORGE_WATCH_NOW="09 3" "$W" --hours 10-20 --days 9-1 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ] || { echo "bad days not caught outside the hours"; exit 1; }
+          rm -rf "$t/watch" "$t/reviews"   # the run inside the window above created them
           FORGE_WATCH_NOW="12 3" "$W" --hours 22-6; [ ! -e "$t/watch" ] || { echo "overnight range ran at noon"; exit 1; }
           set +e; FORGE_WATCH_NOW="23 3" "$W" --hours 22-6 2>/dev/null; rc=$?; set -e; [ "$rc" = 1 ] || { echo "overnight range did not run at 23:00 ($rc)"; exit 1; }
           echo "C3 ok"

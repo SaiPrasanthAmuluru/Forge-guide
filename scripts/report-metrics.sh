@@ -123,8 +123,8 @@ END {
   if(inp+cr>0) printf "Cache reads are %.0f%% of input (billed far below fresh input): the higher, the cheaper each turn.\n", 100*cr/(inp+cr)
   print ""; print "| Path | Sessions | Avg tokens (all) |"; print "|---|---|---|"
   for(p in pc) printf "| %s | %d | %s |\n", p, pc[p], k(pt[p]/pc[p])
-  if(rn>0){ for(i=1;i<=rn;i++){ RM[i]=rmin[i]; RT[i]=rtok[i]; RC[i]=rcalls[i] }
-    printf "\nReviews: %d in %d sessions; per review (each counted at its session average) median %.1f active min, %s tokens, %d tool calls.\n", rv, rs, med(RM,rn), k(med(RT,rn)), med(RC,rn) }
+  if(rn>0){ for(i=1;i<=rn;i++){ revm[i]=rmin[i]; revt[i]=rtok[i]; revc[i]=rcalls[i] }
+    printf "\nReviews: %d in %d sessions; per review (each counted at its session average) median %.1f active min, %s tokens, %d tool calls.\n", rv, rs, med(revm,rn), k(med(revt,rn)), med(revc,rn) }
   # trend: the 7 days up to the newest row against the 7 before
   cmd="date -j -f %Y-%m-%d " last " +%s 2>/dev/null || date -d " last " +%s"; cmd | getline lastsec; close(cmd)
   for(i=1;i<=n;i++){ c="date -j -f %Y-%m-%d " day[i] " +%s 2>/dev/null || date -d " day[i] " +%s"; c | getline s; close(c); age=(lastsec-s)/86400

@@ -33,7 +33,8 @@ take_lock() { mkdir -p "$state/logs" || exit 1; i=0
     sleep 0.2 2>/dev/null || sleep 1
   done; trap 'rmdir "$lock" 2>/dev/null' EXIT; }
 refresh() { tmp="$(mktemp "$state/logs/metrics.XXXXXX")" || return 1
-  if "$sdir/report-metrics.sh" > "$tmp" 2>/dev/null; then mv "$tmp" "$state/logs/metrics.md"; else rm -f "$tmp"; fi; }
+  # errors go to .session-errors (the hook itself stays silent), so a failed refresh can be read
+  if "$sdir/report-metrics.sh" > "$tmp" 2>"$state/logs/.session-errors"; then mv "$tmp" "$state/logs/metrics.md"; else rm -f "$tmp"; fi; }
 case "${1:-}" in
   add)
     take_lock

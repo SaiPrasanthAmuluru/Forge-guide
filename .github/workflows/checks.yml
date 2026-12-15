@@ -694,7 +694,7 @@ jobs:
           ev SessionEnd; ev SessionEnd
           [ "$(grep -c '| cur2 |' "$L")" = 1 ] || { echo "resumed session duplicated"; exit 1; }
           grep -q '| cur2 | .* | 150 | 1000 | 20 |' "$L" || { echo "usage not counted once per message"; cat "$L"; exit 1; }
-          grep -q '^## Sessions (automatic)' "$w/.forge/logs/metrics.md" && grep -q '^2 sessions' "$w/.forge/logs/metrics.md" || { echo "report not refreshed"; exit 1; }
+          grep -q '^## Sessions (automatic)' "$w/.forge/logs/metrics.md" && grep -q '^2 sessions' "$w/.forge/logs/metrics.md" || { echo "report not refreshed"; cat "$w/.forge/logs/.session-errors" 2>/dev/null; (cd "$w" && "$R/scripts/report-metrics.sh" | tail -20; echo "rc=$?"); exit 1; }
           g="$(mktemp -d)"; printf '{"session_id":"x","transcript_path":"%s/tr/cur2.jsonl","cwd":"%s","hook_event_name":"SessionStart"}' "$w" "$g" | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-end.sh"
           sleep 2; [ ! -e "$g/.forge" ] || { echo "catch-up wrote into a non-git start folder"; exit 1; }
           printf '{"transcript_path":"/nope","cwd":"/nope","hook_event_name":"SessionEnd"}' | "$R/adapters/claude-code/hooks/session-end.sh"; echo "never blocks: $?"

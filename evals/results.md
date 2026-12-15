@@ -35,4 +35,3 @@ Review time: `review-prep.sh --diff` prints the READ files' diffs in the prep re
 review needs one prep call plus targeted confirmations instead of one diff read per batch, and
 findings below HIGH are one line. Wall time per review is not measured yet; record it in the
 table above with the A/B protocol in `evals/README.md`.
-

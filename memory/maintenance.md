@@ -2,7 +2,6 @@
 
 Read this only when changing the toolkit itself, never for project work.
 
-
 Rules unverified for a long stretch get re-verified. Every rule costs tokens each time it
 loads, so rules and playbook entries that go unused or get overridden repeatedly are
 candidates for removal. New recurring bug shapes get a Seen/Action entry in the relevant

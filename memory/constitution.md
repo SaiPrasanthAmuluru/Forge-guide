@@ -27,7 +27,7 @@ Tiers:
 ## Spec discipline [HARD] - last-verified: <date>
 
 - No implementation code without an accompanying `spec.md` for the feature/fix, unless the
-  change is a one-line trivial fix explicitly marked as such by the human.
+  change fits the lite path in `AGENTS.md` (small, no risk path, no shared contract).
 - All `[NEEDS CLARIFICATION]` markers must be resolved before task breakdown begins.
 
 ## Developer control [HARD] - last-verified: <date>
@@ -52,15 +52,23 @@ Tiers:
   not done now (name the consumers or tasks that depend on the current state), and roughly
   how large it is. The developer decides; do not argue for it, repeat it, or put it in the code.
 
+## Simplicity [DEFAULT] - last-verified: <date>
+
+- Minimum code that solves the task: no unrequested feature, option or configurability, no
+  abstraction with one caller, no handling for a state that cannot occur.
+- Every changed line traces to the request. Remove only what your own change orphaned; name
+  unrelated dead code, never delete it.
+- Before handoff: would a senior engineer call it overcomplicated? If 200 lines could be 50,
+  rewrite it.
+
 ## Code quality [DEFAULT] - last-verified: <date>
 
 - Prefer O(n) over worse; use Set/Dictionary for lookups over nested loops.
 - No sentinel values; handle edge cases explicitly.
 - Add doc comments to new public functions/types.
 - Favor targeted edits over full-file regeneration.
-- Use the repo's own helper family (e.g. `isNil`/`isNotNil`/`isNotBlank`) wherever it has
-  one. Before writing a nil/empty check, grep the helper file for the family, not only the
-  helper named in AGENTS.md. Seen twice in real review.
+- Use the repo's own helper family (e.g. `isNil`/`isNotNil`) wherever it has one; grep the
+  helper file for the family before writing a nil/empty check.
 
 ## Token economy [DEFAULT] - last-verified: <date>
 

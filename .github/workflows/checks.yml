@@ -13,12 +13,126 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
 
       - name: Publish gate (spelling, shellcheck, markdown, links, size budget)
         run: |
           pip install codespell shellcheck-py
           npm install -g markdownlint-cli
           scripts/lint-repo.sh
+
+      - name: check-pins refuses a pin to a missing or local-only tag
+        run: |
+          set -e
+          t="$(mktemp -d)"; git init -q --bare "$t/o.git"; git init -q -b main "$t/w"; cd "$t/w"
+          git config user.email a@b; git config user.name n; git remote add origin "$t/o.git"
+          printf 'uses: o/Forge-guide/w.yml@v0.1.4\nref: v0.1.4\nclone --branch v0.1.4\ndefault: v0.1.4\nuses: actions/checkout@v4.1.0\n' > t.yml
+          git add .; git commit -qm 1; git tag v0.1.4; git push -q origin main v0.1.4
+          "$GITHUB_WORKSPACE/scripts/check-pins.sh" .
+          for p in 'uses: o/Forge-guide/w.yml@v9.9.9' 'ref: v9.9.9' 'clone --branch v9.9.9' 'default: v9.9.9'; do  # forge-allow: fixtures
+            printf '%s\n' "$p" > p.yml; git add p.yml; git commit -qm p
+            if "$GITHUB_WORKSPACE/scripts/check-pins.sh" . > out.txt; then echo "missed: $p"; exit 1; fi
+            grep -q 'MISSING TAG v9.9.9: p.yml:1' out.txt || { echo "no file:line for: $p"; exit 1; }
+            git rm -q p.yml; git commit -qm rm
+          done
+          git tag v0.1.3; printf 'ref: v0.1.3\n' > l.yml; git add l.yml; git commit -qm local  # forge-allow: fixture
+          if "$GITHUB_WORKSPACE/scripts/check-pins.sh" .; then echo "local-only tag accepted"; exit 1; fi
+
+      - name: git-safe refuses options that write files or run commands
+        run: |
+          set -e
+          G="$GITHUB_WORKSPACE/scripts/git-safe.sh"; t="$(mktemp -d)"; cd "$t"; git init -q .
+          git config user.email a@b; git config user.name n; printf 'a\n' > f; git add .; git commit -qm 1; echo b >> f
+          for c in "diff --output=$t/o1" "diff --out=$t/o2" "show --outp=$t/o3 HEAD" "log --output $t/o4" \
+                   "grep -Otouch$t/o5 a" "grep -iOtouch$t/o6 a" "grep --open=touch a" "diff --ext-diff" \
+                   "diff --textconv" "fetch --upload-pack=touch" "-c core.pager=touch diff" "rev-parse --config-env=a=b" \
+                   "diff --no-index /dev/null /etc/hosts" "grep --no-index a" "diff --no-inde /dev/null /etc/hosts" \
+                   "diff /dev/null /etc/hosts" "diff ../x /etc/hosts" "show HEAD -- /etc/hosts" \
+                   "grep -f/etc/hosts a" "grep -nf/etc/hosts a" "grep --file=/etc/hosts a" "grep -f x a" "diff --relative=/etc HEAD" \
+                   "diff -pO/etc/hosts" "log -pO/etc/hosts -1" "show -zO../x HEAD" "diff -pS/etc/x"; do
+            # shellcheck disable=SC2086
+            if "$G" $c >/dev/null 2>&1; then echo "not refused: $c"; exit 1; fi
+          done
+          if ls "$t" | grep -q '^o[0-9]'; then echo "a refused command created a file"; exit 1; fi
+          "$G" diff --stat | grep -q '1 file changed'
+          "$G" diff --text --name-only | grep -qx f
+          "$G" grep -c a | grep -qx 'f:1'
+
+      - name: Review workflow gives the model no GitHub access
+        run: |
+          set -e
+          w="$GITHUB_WORKSPACE/.github/workflows/pr-review.yml"
+          tools="$(grep -- '--allowedTools' "$w")"
+          [ -n "$tools" ] || { echo "no --allowedTools line"; exit 1; }
+          if printf '%s\n' "$tools" | grep -nE 'gh |mcp__|Bash\(git |Write|Edit'; then echo "model has a write or GitHub tool"; exit 1; fi
+          co="$(grep -c 'uses: actions/checkout@' "$w")"; pc="$(grep -c 'persist-credentials: false' "$w")"
+          [ "$co" = "$pc" ] || { echo "$co checkouts but $pc drop their credentials"; exit 1; }
+          grep -q -- '--paginate' "$w"
+          grep -- '--disallowedTools' "$w" | grep -q 'Read(//proc/\*\*)' || { echo "process environment readable by the model"; exit 1; }
+          grep -q 'verdict-check.sh review.md' "$w" && grep -q 'review-post.sh review.md' "$w"
+
+      - name: git-safe runs range-diff for rebased re-reviews
+        run: |
+          set -e
+          G="$GITHUB_WORKSPACE/scripts/git-safe.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm b; B="$(git rev-parse HEAD)"
+          echo one >> f; git commit -qam p1; echo two >> f; git commit -qam p2; L="$(git rev-parse HEAD)"
+          git checkout -q -b nb "$B"; echo t > t; git add .; git commit -qm target; NB="$(git rev-parse HEAD)"
+          git cherry-pick "$L~1" "$L" >/dev/null; echo three >> f; git commit -qam p3; H="$(git rev-parse HEAD)"
+          out="$("$G" range-diff --no-color "$(git merge-base "$L" "$NB")..$L" "$NB..$H")"
+          [ "$(printf '%s\n' "$out" | grep -c ' = ')" = 2 ] && printf '%s\n' "$out" | grep -q '> 3:.*p3' || { echo "$out"; exit 1; }
+          if "$G" range-diff --output=x a..b c..d 2>/dev/null; then echo "range-diff --output not refused"; exit 1; fi
+          echo "B5 ok"
+
+      - name: impact and xref search the head revision, not the checkout
+        run: |
+          set -e
+          T="$GITHUB_WORKSPACE/scripts"
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n
+          mkdir -p lib app
+          printf 'def compute_total(items):\n    s = 0\n    for i in items:\n        s += i\n    return s\n' > lib/calc.py
+          printf 'x = 1\n' > app/main.py
+          git add .; git commit -qm base; base="$(git rev-parse HEAD)"
+          git checkout -qb feature
+          printf 'def compute_total(items):\n    s = 0\n    for i in items:\n        s += i * 2\n    return s\n' > lib/calc.py
+          printf 'from lib.calc import compute_total\nprint(compute_total([1]))\n' > app/report.py
+          git add .; git commit -qm head; head="$(git rev-parse HEAD)"
+          git checkout -q "$base"
+          out="$("$T/impact.sh" "$base" "$head")"
+          printf '%s\n' "$out" | grep -q 'compute_total \[changed\]' || { echo "body-only change not named"; exit 1; }
+          printf '%s\n' "$out" | grep -E 'compute_total' | grep -q 'production 1 files (0 outside the change)' || { echo "head-only caller missed or miscounted"; exit 1; }
+          "$T/xref.sh" compute_total --files --rev "$head" > xr.txt; grep -q app/report.py xr.txt || { echo "xref --rev missed head caller"; exit 1; }
+          if "$T/xref.sh" compute_total --files | grep -q 'app/report.py'; then echo "xref without --rev should search the checkout"; exit 1; fi
+          echo "A7 ok"
+
+      - name: diff-scope risk tokens and renames (HIGH / not HIGH table)
+        run: |
+          set -e
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n; mkdir -p app/old
+          for i in $(seq 1 30); do echo "line $i of the service"; done > app/old/Service.src; git add .; git commit -qm base
+          want_high="AuthManager.src src/LoginViewController.src Sources/URLSession+Retry.src KeychainHelper.src src/payments_service.py CryptoBox+Ext.src app/CodeSigning.src Store/NSLock+Scoped.src UnfairLock.src db/Migrations/001.sql OAuthClient.src SessionStore.src docs/auth/flow.md .github/workflows/ci.yml Dockerfile threading/pool.c src/user_repository.rb"
+          want_low="authors.md Clock.src blockchart.py src/Factory.src docs/README.md src/tokenizer.py ContractorView.src docs/session-notes.md lib/Profit.src src/Atomically.src"
+          for p in $want_high $want_low; do mkdir -p "$(dirname "$p")"; echo x > "$p"; done
+          mkdir -p app/auth/v2; git mv app/old/Service.src app/auth/v2/Service.src; echo "one more" >> app/auth/v2/Service.src; git add -A; git commit -qm head
+          out="$("$GITHUB_WORKSPACE/scripts/diff-scope.sh" HEAD~1 HEAD)"
+          bad=0
+          for p in $want_high app/auth/v2/Service.src; do printf '%s\n' "$out" | grep "^HIGH" | grep -qF " $p" || { echo "NOT HIGH: $p"; bad=1; }; done
+          for p in $want_low; do if printf '%s\n' "$out" | grep "^HIGH" | grep -qF " $p"; then echo "WRONGLY HIGH: $p"; bad=1; fi; done
+          printf '%s\n' "$out" | grep -q 'app/old/' && { echo "old rename path shown"; bad=1; }
+          [ "$bad" = 0 ] && echo "risk table: all as expected"
+          exit "$bad"
+
+      - name: final-check flags focused tests but not words ending in fit
+        run: |
+          set -e
+          t="$(mktemp -d)"; cd "$t"; git init -q .; git config user.email a@b; git config user.name n
+          printf 'x\n' > a.js; git add .; git commit -qm 1
+          printf 'x\nlet p = calculateProfit(1)\noutfit(2)\nobj.fit(3)\n' > a.js
+          "$GITHUB_WORKSPACE/scripts/final-check.sh" --local
+          printf 'x\n  fit("focus", f)\n' > a.js  # forge-allow: focused-test fixture
+          if "$GITHUB_WORKSPACE/scripts/final-check.sh" --local; then echo "focused test not flagged"; exit 1; fi
 
       - name: Final check flags typos and leftovers on added lines only
         run: |
@@ -29,11 +143,42 @@ jobs:
           printf 'let a = 1\n// receive it\n' > a.txt
           "$GITHUB_WORKSPACE/scripts/final-check.sh" --local
 
-      - name: verify-spec refuses a spec without final check and independent verdict
+      - name: verify-spec runs the checks itself and reads result fields only
         run: |
-          d="$(mktemp -d)"; cp specs/template/*.md "$d"/; sed -i 's/^- \[ \]/- [x]/' "$d/verification.md"
-          out="$(scripts/verify-spec.sh "$d" || true)"
-          echo "$out" | grep -q "no 'final-check: clean'" && echo "$out" | grep -q "no independent-pass verdict"
+          set -e
+          T="$GITHUB_WORKSPACE"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          printf 'Mode: strict\n' > AGENTS.md; printf 'one\n' > a.txt; git add .; git commit -qm base
+          git checkout -qb feature; printf 'one\ntwo\n' > a.txt; mkdir -p src/auth; printf 'x\n' > src/auth/login.txt; git add .; git commit -qm change
+          s=.forge/specs/001-x; mkdir -p "$s"; cp "$T"/specs/template/spec.md "$T"/specs/template/verification.md "$s"/
+          want() { e="$1"; shift; set +e; "$T/scripts/verify-spec.sh" "$@" > out.txt 2>&1; r=$?; set -e; [ "$r" = "$e" ] || { echo "want $e got $r: $*"; cat out.txt; exit 1; }; }
+          want 1 "$s"
+          grep -q 'NEEDS CLARIFICATION' out.txt || { echo "open question not flagged"; exit 1; }
+          # fill the templates
+          sed -i.bak -e 's/Map consulted:\*\* </Map consulted:** rows 1-3 </' -e 's/\(Impact\|Reuse\) scan:\*\* </\1 scan:** n\/a </' \
+            -e 's/^<high | medium | low.*/high - read a.txt/' -e '/\[NEEDS CLARIFICATION\] <question>/d' "$s/spec.md"
+          sed -i.bak -E 's/(Impact|Reuse) scan:\*\* </\1 scan:** n\/a </' "$s/spec.md"
+          sed -i.bak -e 's/^- \[ \]/- [x]/' -e 's#PASS/FAIL#PASS#' -e 's/^  verdict: <.*/  verdict: Approve/' "$s/verification.md"
+          printf '\n## What fails without this\n\nNothing.\n' >> "$s/verification.md"
+          printf 'Reviewed: main..feature | Pass: independent | Mode: strict | Coverage: all\n\nNo findings.\n\nVerdict: Approve\n' > "$s/review.md"
+          want 0 "$s"; [ -f "$s/.verify-stamp" ] || { echo "no stamp"; exit 1; }
+          grep -q '^final-check: clean' "$s/.verify-stamp"
+          # no independent header, then a review of an older commit
+          cp "$s/review.md" good.md; printf 'Verdict: Approve\n' > "$s/review.md"; want 1 "$s"; grep -q 'Pass: independent' out.txt
+          sed 's/main..feature/main..main/' good.md > "$s/review.md"; want 1 "$s"; grep -q 'review the current change again' out.txt
+          printf 'Reviewed: x | Pass: independent\n\nVerdict: Approve\n' > "$s/review.md"; want 1 "$s"; grep -q 'cannot tell which commit' out.txt
+          printf 'Reviewed: local changes on feature @ 0000000 (uncommitted) | Pass: independent\n\nVerdict: Approve\n' > "$s/review.md"; want 1 "$s"
+          cp good.md "$s/review.md"
+          # a review that does not match the typed verdict
+          sed -i.bak 's/Verdict: Approve/Verdict: Request changes/' "$s/review.md"; want 1 "$s"
+          # skipped: fast while the Mode is strict
+          rm "$s/review.md"; sed -i.bak 's/^  verdict: Approve/  skipped: fast/' "$s/verification.md"; want 1 "$s"
+          grep -q "effective Mode is strict" out.txt || { echo "skip in strict not explained"; cat out.txt; exit 1; }
+          printf 'Mode: fast\n' > AGENTS.md; git commit -qam fast; want 1 "$s"   # a HIGH-risk file keeps it strict
+          git rm -q src/auth/login.txt; git commit -qm drop; want 0 "$s"; grep -q 'Effective mode:       fast' out.txt
+          # a leftover on an added line fails even though nothing typed says so
+          printf 'one\ntwo\nconsole.log(1)\n' > a.txt; want 1 "$s"   # forge-allow: fixture
+          echo "A8 ok"
 
       - name: Workflow files are valid
         run: |
@@ -131,26 +276,429 @@ jobs:
         run: |
           set -e
           t="$(mktemp -d)"; mkdir -p "$t/bin"
-          printf '#!/bin/sh\nif [ "$1 $2" = "api repos/me/p/pulls/1/files" ]; then printf "@@FILE src/a.txt\\n@@ -1,2 +1,3 @@\\n+x\\n y\\n z\\n"; fi\n' > "$t/bin/gh"; chmod +x "$t/bin/gh"
+          printf '#!/bin/sh\nif [ "$1 $2" = "api repos/me/p/pulls/1/files" ]; then printf "@@FILE src/a.txt\\n@@ -1,2 +1,3 @@\\n+x\\n y\\n z\\n"; fi\n[ "$*" = "api repos/me/p/pulls/1 --jq .head.sha" ] && echo abc\nexit 0\n' > "$t/bin/gh"; chmod +x "$t/bin/gh"
           printf 'Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\n## Findings\n\n### [MEDIUM] Correctness - a.txt:2\n**Issue:** on a changed line\n\n### [LOW] Style - a.txt:99\n**Issue:** not on a changed line\n\n## Summary\nVerdict: Request changes\n' > "$t/r.md"
           out="$(PATH="$t/bin:$PATH" scripts/review-post.sh "$t/r.md" me/p 1 abc --dry-run)"
           echo "$out" | grep -q 'would comment on src/a.txt:2 \[MEDIUM\]'
           echo "$out" | grep -q 'not on a changed line (kept in summary): 1'
+          echo "$out" | grep -A3 'summary comment' | grep -q 'Reviewed:'   # heading fallback: the summary is not swallowed
 
-      - name: review-poll dedupes and respects the limit
+      - name: review-post updates instead of duplicating, keeps the summary out and stops on a moved head
         run: |
           set -e
-          t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/clone/.git" "$t/state"
-          printf '#!/bin/sh\nprintf "7 aaaaaaa1111\\n8 bbbbbbb2222\\n"\n' > "$t/bin/gh"; chmod +x "$t/bin/gh"
-          printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
+          P="$GITHUB_WORKSPACE/scripts/review-post.sh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin"; export FAKE="$t"
+          cat > "$t/bin/gh" <<'GH'
+          #!/bin/sh
+          echo "$*" >> "$FAKE/calls.log"
+          case "$*" in
+            "api repos/me/p/pulls/1/files"*) printf '@@FILE src/a.txt\n@@ -1,2 +1,4 @@\n+x\n y\n+z\n w\n' ;;
+            "api repos/me/p/pulls/1 --jq .head.sha") cat "$FAKE/head" ;;
+            "api repos/me/p/pulls/1/comments --paginate"*) cat "$FAKE/existing" 2>/dev/null || true ;;
+            "api repos/me/p/pulls/1/comments -f body="*) n=$(cat "$FAKE/n" 2>/dev/null || echo 100); n=$((n+1)); echo $n > "$FAKE/n"
+               id=$(printf '%s' "$*" | sed -n 's/.*forge-review:finding id=\([0-9a-z]*\).*/\1/p'); echo "$id $n" >> "$FAKE/existing" ;;
+            "api -X PATCH repos/me/p/pulls/comments/99 "*) echo "HTTP 403: not yours" >&2; exit 1 ;;
+            "api -X PATCH"*) [ -e "$FAKE/patchfail" ] && { cat "$FAKE/patchfail" >&2; exit 1; }; : ;;
+            "pr comment"*) : ;;
+            *) echo "unexpected gh $*" >&2; exit 9 ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"; echo abc > "$t/head"; cd "$t"
+          cat > "$t/r.md" <<'MD'
+          Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full
+
+          ## Findings
+
+          ### [MEDIUM] Correctness - a.txt:3
+          **Issue:** on a changed line
+
+          ### [LOW] Style - a.txt:99
+          **Issue:** not on a changed line
+
+          <!-- forge:end-findings -->
+          Overall the change is small; a.txt:1 reads fine.
+
+          Verdict: Request changes
+          MD
+          out="$("$P" "$t/r.md" me/p 1 abc --dry-run)"
+          echo "$out" | grep -q 'would comment on src/a.txt:3 \[MEDIUM\]'
+          echo "$out" | grep -q 'not on a changed line (kept in summary): 1'
+          echo "$out" | grep -q 'Overall the change is small'
+          echo "$out" | grep -q 'forge-review sha=abc'
+          "$P" "$t/r.md" me/p 1 abc > o1.txt
+          grep -q 'posted 1 new and 0 updated' o1.txt || { cat o1.txt; exit 1; }
+          grep -c 'pulls/1/comments -f body=' "$t/calls.log" | grep -qx 1
+          if grep 'pulls/1/comments -f body=' "$t/calls.log" | grep -q 'Overall the change'; then echo "summary text went inline"; exit 1; fi
+          "$P" "$t/r.md" me/p 1 abc > o2.txt
+          grep -q 'posted 0 new and 1 updated' o2.txt || { cat o2.txt; exit 1; }
+          grep -c 'pulls/1/comments -f body=' "$t/calls.log" | grep -qx 1
+          "$P" "$t/r.md" me/p 1 abc --dry-run | grep -q 'would update comment 101'
+          id1="$(awk 'NR==1{print $1}' "$t/existing")"; { printf '%s 99\n' "$id1"; cat "$t/existing"; } > "$t/ex2"; mv "$t/ex2" "$t/existing"   # a quoted marker (not ours) comes first
+          "$P" "$t/r.md" me/p 1 abc > o5.txt; grep -q 'posted 0 new and 1 updated' o5.txt || { echo "did not skip a comment it cannot edit"; cat o5.txt; exit 1; }
+          echo "HTTP 502: bad gateway" > "$t/patchfail"; n0="$(grep -c 'pulls/1/comments -f body=' "$t/calls.log")"
+          set +e; "$P" "$t/r.md" me/p 1 abc > o6.txt 2>&1; rc=$?; set -e; [ "$rc" = 1 ] || { echo "transient error not fatal"; exit 1; }
+          [ "$(grep -c 'pulls/1/comments -f body=' "$t/calls.log")" = "$n0" ] || { echo "duplicate posted after a transient error"; exit 1; }; rm "$t/patchfail"
+          echo def > "$t/head"; : > "$t/calls.log"
+          set +e; "$P" "$t/r.md" me/p 1 abc > o3.txt 2>&1; rc=$?; set -e
+          [ "$rc" = 3 ] || { echo "stale head: want 3 got $rc"; cat o3.txt; exit 1; }
+          if grep -qE 'comments -f body=|pr comment' "$t/calls.log"; then echo "posted on a moved head"; exit 1; fi
+          echo "A9 review-post ok"
+
+      - name: review-poll marks a PR seen only after the post succeeds
+        run: |
+          set -e
+          t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/state"; git init -q -b main "$t/clone"; cd "$t/clone"
+          git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm base; B="$(git rev-parse HEAD)"
+          echo c >> f; git commit -qam pr7; C1="$(git rev-parse HEAD)"; git checkout -q "$B"; cd "$OLDPWD"
+          cat > "$t/bin/gh" <<GH
+          #!/bin/sh
+          case "\$*" in
+            "pr list"*) printf '7 $C1 $B main\n' ;;
+            "api repos/me/proj/pulls/7 --jq .head.sha") echo $C1 ;;
+            "api repos/me/proj/pulls/7/files"*) printf '@@FILE f\n@@ -1 +1,2 @@\n a\n+c\n' ;;
+            "pr comment"*) [ -e "$t/fail" ] && exit 1; echo x >> "$t/summaries" ;;
+            *) : ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
           export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH"
-          export FORGE_AGENT_CMD='printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
+          export FORGE_AGENT_CMD="echo run >> $t/agent-runs; printf 'Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n'"
+          touch "$t/fail"
+          "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post
+          [ "$(ls "$t/state/seen" | wc -l)" -eq 0 ] || { echo "marked seen after a failed post"; exit 1; }
+          grep -q 'will retry next run' "$t/state/poll.log"
+          rm "$t/fail"; "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post
+          [ "$(wc -l < "$t/agent-runs")" -eq 1 ] || { echo "agent re-run for a retry"; exit 1; }
+          [ "$(ls "$t/state/seen" | wc -l)" -eq 1 ] && [ "$(wc -l < "$t/summaries")" -eq 1 ]
+          "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post; [ "$(wc -l < "$t/summaries")" -eq 1 ]
+          echo "A9 review-poll ok"
+
+      - name: review-post-ado validates the plan, posts in order, updates by id and never votes
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-post-ado.sh"; FAKE_PY="${FAKE_PY:-$GITHUB_WORKSPACE/scripts/tests/fake-ado.py}"
+          t="$(mktemp -d)"; cd "$t"; git init -q -b main .; git config user.email a@b; git config user.name n
+          mkdir src; printf 'one\ntwo\nthree\n' > src/a.txt; git add .; git commit -qm base; B="$(git rev-parse HEAD)"
+          printf 'one\nTWO\nthree\nfour\n' > src/a.txt; git commit -qam head; C="$(git rev-parse HEAD)"
+          git remote add origin https://dev.azure.com/org/proj/_git/repo
+          cat > r.md <<'MD'
+          Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full
+
+          ### [MEDIUM] Correctness - a.txt:2
+          **Issue:** on a changed line
+
+          ### [LOW] Style - a.txt:99
+          **Issue:** not on a changed line
+
+          <!-- forge:end-findings -->
+          Summary text that must stay in the summary.
+
+          Verdict: Request changes
+          MD
+          start() { echo "$C" > "$t/headf"; rm -f "$t/port"; FAKE_HEAD="$C" FAKE_BASE="$B" FAKE_LOG="$t/log" FAKE_HEADFILE="$t/headf" FAKE_PORT="$t/port" FAKE_FAIL_POST="${1:-0}" python3 -I "$FAKE_PY" & SRV=$!
+            i=0; while [ ! -s "$t/port" ] && [ $i -lt 50 ]; do i=$((i+1)); python3 -c 'import time; time.sleep(0.1)'; done
+            export FORGE_AZURE_API="http://127.0.0.1:$(cat "$t/port")"; }
+          trap 'kill $SRV 2>/dev/null || true' EXIT
+          export FORGE_AZURE_PAT=test-token
+          start
+          "$P" r.md 5 "$C" --dry-run > plan.json
+          python3 -c 'import json,sys; p=json.load(open("plan.json")); assert len(p["threads"])==1 and p["threads"][0]["line"]==2 and p["threads"][0]["path"]=="src/a.txt", p; assert p["unanchored"]==["LOW a.txt:99"], p; assert p["summary"]["status"]=="active"; assert "Summary text" in p["summary"]["content"] and "sha=" in p["summary"]["content"]'
+          if grep -q '^POST' "$t/log"; then echo "dry-run posted"; exit 1; fi
+          "$P" r.md 5 "$C" > o1.json
+          [ "$(grep -c '^POST .*/threads' "$t/log")" = 2 ]
+          grep '^POST' "$t/log" | head -1 | grep -q '"rightFileStart": {"line": 2' 
+          grep '^POST' "$t/log" | head -1 | grep -q '"secondComparingIteration": 2'
+          if grep '^POST' "$t/log" | head -1 | grep -q 'Summary text'; then echo "summary went inline"; exit 1; fi
+          if grep -qi 'vote\|reviewers' "$t/log"; then echo "voted"; exit 1; fi
+          "$P" r.md 5 "$C" > o2.json
+          grep -q '^PATCH .*/threads/100/comments/1' "$t/log" || { echo "repost did not update"; exit 1; }
+          [ "$(grep -c '^POST .*/threads' "$t/log")" = 3 ]   # only the new summary
+          echo "zzz" > "$t/headf"; set +e; "$P" r.md 5 "$C" > o3.json 2>&1; rc=$?; set -e; [ "$rc" = 3 ] || { echo "moved head: $rc"; cat o3.json; exit 1; }
+          kill $SRV; wait $SRV 2>/dev/null || true; : > "$t/log"; start 1
+          set +e; "$P" r.md 5 "$C" > o4.json; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q '"failedAt"' o4.json && grep -q '"posted": \[\]' o4.json || { echo "failure not reported"; cat o4.json; exit 1; }
+          [ "$(grep -c '^POST' "$t/log")" = 1 ] || { echo "kept posting after a failure"; exit 1; }
+          sed 's/Verdict: Request changes/Verdict: Approve/; /^### \[MEDIUM\]/,/^$/d' r.md > ok.md
+          "$P" ok.md 5 "$C" --dry-run | python3 -c 'import json,sys; assert json.load(sys.stdin)["summary"]["status"]=="closed"'
+          # someone else's comment quoting the finding marker: PATCH is refused, a new thread is posted
+          fid="$(python3 -c 'import json; print(json.load(open("plan.json"))["threads"][0]["id"])')"
+          printf '[{"id":50,"comments":[{"id":1,"author":{"id":"eve"},"content":"quoting <!-- forge-review:finding id=%s -->"}]}]' "$fid" > th.json
+          kill $SRV; wait $SRV 2>/dev/null || true; : > "$t/log"; FAKE_THREADS="$t/th.json" FAKE_DENY_PATCH=50 start
+          "$P" r.md 5 "$C" > o5.json || { echo "a quoted marker blocked posting"; cat o5.json; exit 1; }
+          grep -q '^PATCH .*/threads/50/' "$t/log" && [ "$(grep -c '^POST .*/threads' "$t/log")" = 2 ] || { cat "$t/log"; exit 1; }
+          # a redirect is not followed, so the token never reaches another address
+          kill $SRV; wait $SRV 2>/dev/null || true; : > "$t/log"; FAKE_REDIRECT=1 start
+          set +e; "$P" r.md 5 "$C" > o6.json 2>&1; rc=$?; set -e
+          [ "$rc" != 0 ] && ! grep -q '^LEAK' "$t/log" || { echo "followed a redirect ($rc)"; cat "$t/log"; exit 1; }
+          echo "B1 ok"
+
+      - name: pr-since-review finds the last reviewed commit, rebases and open Forge threads
+        run: |
+          set -e
+          S="$GITHUB_WORKSPACE/scripts/pr-since-review.sh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin"; cd "$t"; git init -q -b main r; cd r; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm base; echo b > g; git add .; git commit -qm r1; R1="$(git rev-parse HEAD)"
+          echo c > h; git add .; git commit -qm r2; R2="$(git rev-parse HEAD)"
+          git checkout -q -b other HEAD~2; echo z > g; git add .; git commit -qm rewritten; RW="$(git rev-parse HEAD)"; git checkout -q main
+          cat > "$t/bin/gh" <<GH
+          #!/bin/sh
+          case "\$*" in
+            "pr view"*) cat "$t/head" ;;
+            "api user"*) cat "$t/me" ;;
+            "api repos/me/p/issues/5/comments"*) cat "$t/markers" 2>/dev/null || echo '[]' ;;
+            "api graphql"*) printf 'forge-bot\tabc123\tsrc/a.txt\t4\neve\tbad999\tsrc/b.txt\t1\n' ;;  # GraphQL drops a bot's [bot] suffix
+          esac
+          GH
+          chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"
+          echo "$R2" > "$t/head"; echo forge-bot > "$t/me"
+          "$S" 5 --repo me/p > o.json; jq -e '.lastReviewed == null and .changed == true and .rebased == null' o.json >/dev/null
+          mk() { jq -n --arg a "$1" --arg b "old summary
+          <!-- forge-review sha=$2 -->" --arg c "$3" --arg d "quoted <!-- forge-review sha=$4 -->" '[{user:{login:$a},body:$b},{user:{login:$c},body:$d}]' > "$t/markers"; }
+          mk 'forge-bot[bot]' "$R1" eve "$R2"
+          "$S" 5 --repo me/p > o.json
+          jq -e --arg h "$R2" '.head == $h and .changed and .rebased == false and .changedFilesSince == ["h"] and .myOpenThreads == [{"id":"abc123","path":"src/a.txt","line":4}]' o.json >/dev/null || { cat o.json; exit 1; }
+          echo "$RW" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.rebased == true and .changedFilesSince == []' o.json >/dev/null || { cat o.json; exit 1; }
+          echo "$R1" > "$t/head"; "$S" 5 --repo me/p > o.json; jq -e '.changed == false' o.json >/dev/null
+          mk forge-bot "$(git rev-parse --short "$R1")" eve "$R2"; "$S" 5 --repo me/p > o.json; jq -e --arg h "$R1" '.changed == false and .lastReviewed == $h' o.json >/dev/null || { echo "short sha"; cat o.json; exit 1; }
+          : > "$t/me"; "$S" 5 --repo me/p > o.json 2>/dev/null; jq -e '.lastReviewed == null and .myOpenThreads == []' o.json >/dev/null || { echo "unknown identity trusted a marker"; cat o.json; exit 1; }
+          # Azure DevOps: only the token's own comments count
+          git remote add origin https://dev.azure.com/org/proj/_git/repo; echo "$R2" > "$t/headfile"
+          jq -n --arg r1 "$R1" --arg r2 "$R2" '[{id:1,status:"active",comments:[{author:{id:"forge-id"},content:"<!-- forge-review sha=\($r1) -->"}]},
+            {id:2,status:"active",comments:[{author:{id:"eve"},content:"<!-- forge-review sha=\($r2) --> <!-- forge-review:finding id=bad999 -->"}]},
+            {id:3,status:"active",threadContext:{filePath:"/src/a.txt",rightFileStart:{line:4}},comments:[{author:{id:"forge-id"},content:"x <!-- forge-review:finding id=abc123 -->"}]}]' > "$t/threads.json"
+          FAKE_THREADS="$t/threads.json" FAKE_HEADFILE="$t/headfile" FAKE_LOG="$t/log" FAKE_PORT="$t/port" python3 "$GITHUB_WORKSPACE/scripts/tests/fake-ado.py" & srv=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$t/port" ] && break; sleep 0.3; done
+          set +e; FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat "$t/port")" "$S" 5 > o.json; rc=$?; set -e; kill "$srv"
+          [ "$rc" = 0 ] && jq -e --arg h "$R1" '.lastReviewed == $h and .changed and .myOpenThreads == [{"id":"abc123","path":"src/a.txt","line":4}]' o.json >/dev/null || { echo "azure identity filter"; cat o.json; exit 1; }
+          echo "B4 ok"
+
+      - name: review-poll dedupes, respects the limit and isolates the agent
+        run: |
+          set -e
+          t="$(mktemp -d)"; mkdir -p "$t/bin" "$t/state"; git init -q -b main "$t/clone"; cd "$t/clone"
+          git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm base; B="$(git rev-parse HEAD)"
+          printf 'steer\n' > CLAUDE.md; mkdir .claude; echo '{}' > .claude/settings.json; git add .; git commit -qm pr7; C1="$(git rev-parse HEAD)"
+          echo c >> f; git commit -qam pr8; C2="$(git rev-parse HEAD)"; git checkout -q "$B"; cd "$OLDPWD"
+          printf '#!/bin/sh\nprintf "7 %s %s main\\n8 %s %s main\\n"\n' "$C1" "$B" "$C2" "$B" > "$t/bin/gh"; chmod +x "$t/bin/gh"
+          printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
+          export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH" GH_TOKEN=secret
+          export FORGE_AGENT_CMD='test ! -e CLAUDE.md && test ! -e .claude && test -z "${GH_TOKEN:-}" && test "$HOME" != "'"$HOME"'" && test -e f && printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
           scripts/review-poll.sh --max 1
-          [ "$(ls "$t/state/reviews" | wc -l)" -eq 1 ]
+          [ "$(ls "$t/state/reviews" | wc -l)" -eq 1 ] || { cat "$t/state/poll.log"; exit 1; }
           scripts/review-poll.sh --max 5
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 2 ]
           scripts/review-poll.sh
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 2 ]
+          [ "$(git -C "$t/clone" worktree list | wc -l)" -eq 1 ] || { echo "worktree left behind"; exit 1; }
+          test -e "$t/clone/f" && git -C "$t/clone" status --porcelain | grep -q . && { echo "clone changed"; exit 1; } || true
+
+      - name: scrub-agent-config never follows a newline in a name out of the checkout
+        run: |
+          set -e
+          c=.claude  # forge-allow: the config folder name the scrub removes
+          v="$(mktemp -d)"; mkdir -p "$v/$c"; echo keep > "$v/$c/settings.json"
+          nl="$(printf '\nx')"; nl="${nl%x}"
+          t="$(mktemp -d)"; cd "$t"; d="a$nl$v"; mkdir -p "$d/$c"; echo x > "$d/$c/s"
+          "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" --yes .
+          test -e "$v/$c/settings.json" || { echo "deleted a path outside the checkout"; exit 1; }
+          test ! -e "$d/$c" || { echo "left the nested config"; exit 1; }
+          echo "scrub newline ok"
+
+      - name: scrub-agent-config removes agent config only with --yes and keeps --keep paths
+        run: |
+          set -e
+          t="$(mktemp -d)"; cd "$t"; mkdir -p .git/x sub/.claude tk src; touch CLAUDE.md AGENTS.md .mcp.json sub/CLAUDE.md sub/.claude/s tk/AGENTS.md .git/x/CLAUDE.md src/a.txt
+          if "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" .; then echo "ran without --yes"; exit 1; fi
+          test -e CLAUDE.md
+          "$GITHUB_WORKSPACE/scripts/scrub-agent-config.sh" --yes --keep tk .
+          for f in CLAUDE.md AGENTS.md .mcp.json sub/CLAUDE.md sub/.claude; do test ! -e "$f" || { echo "left $f"; exit 1; }; done
+          test -e tk/AGENTS.md && test -e .git/x/CLAUDE.md && test -e src/a.txt
+          r="$(mktemp -d)"; cd "$r"; git init -q .; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm 1; printf 'steer\n' > CLAUDE.md; git add .; git commit -qm 2
+          FORGE_AGENT_CMD='test ! -e CLAUDE.md && printf "Reviewed: ok\n"' "$GITHUB_WORKSPACE/scripts/ci-review.sh" --base HEAD~1 --head HEAD --pr 1 --host none --isolate
+
+      - name: Claude Code hooks gate commands, remind after compaction and block an unchecked finish  # forge-allow
+        run: |
+          set -e
+          H="$GITHUB_WORKSPACE/adapters/claude-code/hooks"; export FORGE_HOME="$GITHUB_WORKSPACE"
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm 1
+          export CLAUDE_PROJECT_DIR="$PWD"  # forge-allow: the hook reads this variable
+          [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "blocked with nothing uncommitted"; exit 1; }
+          mkdir .forge; echo s > .forge/session-state.md; [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo ".forge state counted as a change"; exit 1; }
+          echo "receive" >> f
+          echo '{}' | "$H/stop-final-check.sh" | grep -q '"decision":"block"'
+          echo '{"stop_hook_active": true}' | "$H/stop-final-check.sh" | grep -q block && { echo "looped"; exit 1; }
+          set +e; "$FORGE_HOME/scripts/final-check.sh" --local >/dev/null; rc=$?; set -e; [ "$rc" = 0 ] || [ "$rc" = 3 ]
+          [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "blocked after a clean final-check"; exit 1; }
+          mkdir -p .forge/specs/x; echo r > .forge/specs/x/review.md; echo more >> .forge/session-state.md
+          [ -z "$(echo '{}' | "$H/stop-final-check.sh")" ] || { echo "writing .forge/ after the check blocked"; exit 1; }
+          echo "more" > g; echo '{}' | "$H/stop-final-check.sh" | grep -q block || { echo "new file after the check not caught"; exit 1; }
+          echo '{"source":"compact"}' | "$H/session-start.sh" | grep -q 'final-check.sh --local'
+          [ -z "$(echo '{"source":"startup"}' | "$H/session-start.sh")" ]
+          G="$H/command-gate.sh"
+          for c in 'git commit -m x' 'cd a && git push origin main' 'git -C r commit -am x' 'xcodebuild build' 'sh -c \"git commit -m x\"' "bash -c 'git push'"; do  # forge-allow
+            printf '{"tool_input":{"command":"%s"}}' "$c" | "$G" | grep -q '"permissionDecision":"ask"' || { echo "not gated: $c"; exit 1; }; done
+          for c in 'git status' 'git log --grep=commit' 'echo pushing'; do
+            [ -z "$(printf '{"tool_input":{"command":"%s"}}' "$c" | "$G")" ] || { echo "gated wrongly: $c"; exit 1; }; done
+          echo "D1/D2 ok"
+
+      - name: report-metrics filters ledger rows by date and time
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE/scripts"; st="$(mktemp -d)"; mkdir -p "$st/logs"; export FORGE_STATE="$st"
+          printf '| Date | Task | Type | Mode | Tokens | Read | Changed | Rows | Notes |\n|---|---|---|---|---|---|---|---|---|\n' > "$st/logs/token-ledger.md"
+          printf '| 2026-12-01 | old | bug-fix | strict | 1000 | 1 | 1 | - | - |\n| 2026-12-13 09:00 | morning | bug-fix | strict | 2000 | 1 | 1 | - | - |\n| 2026-12-13 15:30 | afternoon | review | strict | 4000 | 1 | 1 | - | - |\n' >> "$st/logs/token-ledger.md"
+          all="$("$R/report-metrics.sh" 2>/dev/null)"; aft="$("$R/report-metrics.sh" --since "2026-12-13 12:00" 2>/dev/null)"; day="$("$R/report-metrics.sh" 2026-12-13 2>/dev/null)"
+          printf '%s\n' "$all" | grep -q '^3 task rows' || { echo "all rows not counted"; printf '%s\n' "$all"; exit 1; }
+          printf '%s\n' "$day" | grep -q '^2 task rows' || { echo "day filter"; printf '%s\n' "$day"; exit 1; }
+          printf '%s\n' "$aft" | grep -q '^1 task rows' || { echo "time filter"; printf '%s\n' "$aft"; exit 1; }
+          set +e; "$R/report-metrics.sh" --since yesterday >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 2 ]
+          echo "D4 ok"
+
+      - name: work-item-links sorts a ticket's links and turns gaps into questions
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/work-item-links.sh"; cd "$(mktemp -d)"
+          cat > t.html <<'T'
+          <p>Requirements (PRD): <a href="https://docs.example.test/prd/checkout">PRD</a></p>
+          <p>Mockups: https://www.figma.com/file/abc/Checkout?node-id=1</p>
+          <div>Custom field "API contract": https://wiki.example.test/swagger/checkout.yaml</div>
+          <p>Related: https://tracker.example.test/browse/X-1, again https://tracker.example.test/browse/X-1.</p>
+          T
+          out="$("$X" t.html)"; printf '%s\n' "$out"
+          printf '%s\n' "$out" | grep -q '(4 links)'
+          printf '%s\n' "$out" | awk '/^### PRD/{f=1;next} /^### /{f=0} f' | grep -q 'docs.example.test/prd/checkout'
+          printf '%s\n' "$out" | awk '/^### Design/{f=1;next} /^### /{f=0} f' | grep -q figma.com
+          printf '%s\n' "$out" | awk '/^### Tech spec/{f=1;next} /^### /{f=0} f' | grep -q swagger
+          printf '%s\n' "$out" | awk '/^### Other/{f=1;next} /^### /{f=0} f' | grep -q 'browse/X-1 '
+          printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
+          echo 'see https://wiki.example.test/page' | "$X" - | grep -q 'No PRD link in the work item'
+          python3 -c 'open("deep.json","w").write("{\"a\":"*3000+"\"https://x.example.test/prd\""+"}"*3000)'
+          "$X" deep.json | grep -q '(1 links)' || { echo "deep JSON"; exit 1; }
+          echo 'design: http://127.0.0.1:9/nothing-here' | "$X" - --check | grep -q 'UNREADABLE'
+          echo "E1 ok"
+          # --azure reads the work item and its comments from the API (the fake server)
+          w="$(mktemp -d)"; cd "$w"; git init -q .; git remote add origin https://dev.azure.com/org/proj/_git/repo
+          FAKE_LOG="$w/log" FAKE_PORT="$w/port" python3 "$GITHUB_WORKSPACE/scripts/tests/fake-ado.py" & srv=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$w/port" ] && break; sleep 0.3; done
+          set +e; out="$(FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat "$w/port")" "$X" --azure 7)"; rc=$?; set -e; kill "$srv"
+          [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(4 links)' || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | awk '/^### Tech spec/{f=1;next} /^### /{f=0} f' | grep -q 'attachments/1' || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | awk '/^### PRD/{f=1;next} /^### /{f=0} f' | grep -c http | grep -qx 1 || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | awk '/^## Questions/{f=1;next} f' | grep -qx -- '- none'
+          echo "E1 azure ok"
+
+      - name: openapi-op lists operations and shows one with its refs expanded
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/openapi-op.sh"; cd "$(mktemp -d)"; git init -q .
+          cat > api.json <<'J'
+          {"openapi":"3.0.3","paths":{
+           "/orders/{id}":{"parameters":[{"$ref":"#/components/parameters/Id"}],
+             "get":{"operationId":"getOrder","summary":"Read one order","responses":{"200":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Order"}}}}}}},
+           "/orders":{"post":{"operationId":"createOrder","requestBody":{"content":{"application/json":{"schema":{"$ref":"#/components/schemas/Order"}}}},"responses":{"201":{"description":"ok"}}}}},
+           "components":{"parameters":{"Id":{"name":"id","in":"path","required":true,"schema":{"type":"string"}}},
+            "schemas":{"Order":{"type":"object","properties":{"lines":{"type":"array","items":{"$ref":"#/components/schemas/Line"}},"parent":{"$ref":"#/components/schemas/Order"},"ext":{"$ref":"other.json#/X"}}},
+             "Line":{"type":"object","properties":{"sku":{"type":"string"}}}}}}
+          J
+          "$X" api.json list | grep -q '^GET     /orders/{id}  getOrder  Read one order$'
+          [ "$("$X" api.json list create | wc -l | tr -d ' ')" = 1 ]
+          out="$("$X" api.json show getOrder)"
+          printf '%s\n' "$out" | python3 -c '
+          import json,sys; d=json.load(sys.stdin)
+          assert d["parameters"][0]["name"]=="id", d
+          o=d["responses"]["200"]["content"]["application/json"]["schema"]
+          assert o["properties"]["lines"]["items"]["properties"]["sku"]["type"]=="string"
+          assert o["properties"]["parent"]["note"]=="cycle"
+          assert d["unresolvedRemoteRefs"]==["other.json#/X"]'
+          "$X" api.json show "POST /orders" | grep -q '"operationId": "createOrder"'
+          python3 -c 'import json; d={"paths":{"/x":{"get":{"operationId":"x","responses":{"200":{"$ref":"#/c/S0"}}}}},"c":{}}
+          for i in range(30): d["c"]["S%d"%i]={"a":{"$ref":"#/c/S%d"%(i+1)},"b":{"$ref":"#/c/S%d"%(i+1)}}
+          d["c"]["S30"]={"type":"string"}; json.dump(d,open("bomb.json","w"))'
+          FORGE_OPENAPI_MAX_NODES=500 timeout 20 "$X" bomb.json show x | grep -q '"truncated"'
+          set +e; "$X" api.json show nope 2>/dev/null; rc=$?; set -e; [ "$rc" = 3 ]
+          echo '{"x":1}' > bad.json; set +e; "$X" bad.json list 2>/dev/null; rc=$?; set -e; [ "$rc" != 0 ]
+          mkdir srv; cp api.json srv/; (cd srv && exec python3 -u -m http.server 0 --bind 127.0.0.1 > ../srv.log 2>&1) & srv=$!
+          for _ in 1 2 3 4 5 6 7 8 9 10; do p="$(sed -n 's/.*port \([0-9]*\).*/\1/p' srv.log)"; [ -n "$p" ] && break; sleep 0.3; done
+          "$X" "http://127.0.0.1:$p/api.json" list | grep -q createOrder; kill "$srv"
+          "$X" "http://127.0.0.1:$p/api.json" list | grep -q createOrder || { echo "cache not used"; exit 1; }
+          echo "E2 ok"
+
+      - name: tasks-check checks files, dependencies and done-checks in tasks.md
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/tasks-check.sh"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          mkdir -p src/api s; echo a > src/a.txt; git add .; git commit -qm 1; git checkout -qb work
+          echo b >> src/a.txt; echo n > src/api/new.txt
+          cat > s/tasks.md <<'T'
+          - [x] **T1** [S] change a | verifies: 1 | files: src/a.txt | after: - | done-check: `make test`
+          - [ ] **T2** [M] add the api | verifies: 2 | files: src/api/ | after: T1 | done-check: manual: open the page
+          - [ ] **T3** [S] wire it | verifies: 3 | files: src/b.txt | after: T1, T2 | done-check: `make test`
+          T
+          out="$("$X" s)"; printf '%s\n' "$out"; printf '%s\n' "$out" | grep -q 'ready now: T2$'
+          printf '%s\n' "$out" | grep -q 'T1: `make test`'
+          sed -i.bak 's/done-check: `make test`$/done-check: `make test 2>\&1 | grep ok > out.log`/' s/tasks.md
+          "$X" s | grep -qF 'T1: `make test 2>&1 | grep ok > out.log`' || { "$X" s; exit 1; }
+          cp s/tasks.md s/keep.md; sed -i.bak 's/verifies: 1/verifies: <#>/' s/tasks.md; "$X" s | grep -q 'T1 still has a <placeholder>' || { echo "<#> not caught"; exit 1; }; cp s/keep.md s/tasks.md
+          sed -i.bak 's/^- \[ \] \*\*T3/- [x] **T3/' s/tasks.md
+          set +e; out="$("$X" s)"; rc=$?; set -e; [ "$rc" = 1 ]
+          printf '%s\n' "$out" | grep -q 'T3 is ticked done but T2' && printf '%s\n' "$out" | grep -q 'did not change: src/b.txt'
+          printf -- '- [ ] **T1** [S] a | files: x | after: T2 | done-check: `c`\n- [ ] **T2** [S] b | files: y | after: T1 | done-check: `c`\n- [ ] **T4** [S] c | files: y | after: T9\n' > s/tasks.md
+          set +e; out="$("$X" s)"; set -e
+          printf '%s\n' "$out" | grep -q 'dependency cycle' && printf '%s\n' "$out" | grep -q 'T4 waits for T9' && printf '%s\n' "$out" | grep -q 'T4 has no done-check'
+          set +e; "$X" "$GITHUB_WORKSPACE/specs/template" >/dev/null; rc=$?; set -e; [ "$rc" = 1 ]
+          echo "E3 ok"
+          # verify-spec runs it when tasks.md uses the task-line format
+          cp "$GITHUB_WORKSPACE/specs/template/verification.md" s/; printf -- '- [x] **T1** [S] a | verifies: 1 | files: src/zzz.txt | after: - | done-check: `c`\n' > s/tasks.md
+          set +e; out="$("$GITHUB_WORKSPACE/scripts/verify-spec.sh" s 2>&1)"; set -e
+          printf '%s\n' "$out" | grep -q 'did not change: src/zzz.txt' || { printf '%s\n' "$out"; exit 1; }
+          echo "E3 verify-spec ok"
+
+      - name: token-budget sums each load path and fails one over budget
+        run: |
+          set -e
+          scripts/token-budget.sh --check
+          scripts/token-budget.sh --base HEAD | grep -q '^review  *[0-9]* *[0-9]* *0 '
+          p="$(mktemp)"; printf 'tiny\t1\tAGENTS.md\n' > "$p"
+          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > "$p.out"; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'tiny .*OVER' "$p.out" || { cat "$p.out"; exit 1; }
+          printf 'gone\t9999\tAGENTS.md no-such-file.md\nlater\t9999\tAGENTS.md\n' > "$p"
+          set +e; FORGE_LOAD_PROFILES="$p" scripts/token-budget.sh --check > "$p.out"; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'missing no-such-file.md' "$p.out" && grep -q '^later ' "$p.out" || { echo "missing file passed"; cat "$p.out"; exit 1; }
+          echo "F5 ok"
+
+      - name: session-end hook logs each session once and refreshes the report
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; w="$(mktemp -d)"; git -C "$w" init -q; mkdir "$w/tr"
+          mk() { printf '{"type":"user","sessionId":"%s","cwd":"%s","timestamp":"2026-12-10T10:00:00Z","message":{"role":"user","content":"fix it"}}\n' "$1" "$w"
+                 for i in 1 2; do printf '{"type":"assistant","sessionId":"%s","cwd":"%s","timestamp":"2026-12-10T10:03:00Z","message":{"id":"m1","model":"m","usage":{"input_tokens":100,"cache_creation_input_tokens":50,"cache_read_input_tokens":1000,"output_tokens":20},"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s/AGENTS.md"}}]}}\n' "$1" "$w" "$R"; done; }
+          mk old1 > "$w/tr/old1.jsonl"; mk cur2 > "$w/tr/cur2.jsonl"
+          ev() { printf '{"session_id":"cur2","transcript_path":"%s/tr/cur2.jsonl","cwd":"%s","hook_event_name":"%s"}' "$w" "$w" "$1" | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-end.sh"; }
+          # a reviewer subagent of old1, and a session from a folder that is not a git checkout
+          mkdir -p "$w/tr/old1/subagents"; mk old1 > "$w/tr/old1/subagents/agent-r1.jsonl"
+          printf '{"agentType":"forge-reviewer"}' > "$w/tr/old1/subagents/agent-r1.meta.json"
+          n="$(mktemp -d)"; mk nogit | sed "s#\"cwd\":\"$w\"#\"cwd\":\"$n\"#" > "$w/tr/nogit.jsonl"
+          ev SessionStart; L="$w/.forge/logs/session-ledger.md"
+          for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "$w/.forge/logs/metrics.md" ] && break; sleep 1; done
+          grep -q '| old1 |' "$L" && ! grep -q '| cur2 |' "$L" || { echo "catch-up"; cat "$L"; exit 1; }
+          grep -q '| old1 | .* | review | 1 / ' "$L" || { echo "review run not detected"; cat "$L"; exit 1; }
+          [ ! -e "$n/.forge" ] || { echo "wrote into a non-git folder"; exit 1; }
+          # handled transcripts are skipped next start; a changed one is logged again
+          grep -q '^nogit.jsonl ' "$w/.forge/logs/.session-seen" || { echo "non-git transcript not marked"; exit 1; }
+          printf '{"type":"user","sessionId":"chat3","cwd":"%s","timestamp":"2026-12-10T10:00:00Z","message":{"role":"user","content":"hi"}}\n' "$w" > "$w/tr/chat3.jsonl"
+          cp "$L" "$w/before"; ev SessionStart
+          for i in 1 2 3 4 5 6 7 8 9 10; do grep -q '^chat3.jsonl ' "$w/.forge/logs/.session-seen" && break; sleep 1; done
+          grep -q '^chat3.jsonl ' "$w/.forge/logs/.session-seen" || { echo "chat-only transcript not marked"; exit 1; }
+          cmp -s "$L" "$w/before" || { echo "re-logged an unchanged transcript"; exit 1; }
+          ev SessionEnd; ev SessionEnd
+          [ "$(grep -c '| cur2 |' "$L")" = 1 ] || { echo "resumed session duplicated"; exit 1; }
+          grep -q '| cur2 | .* | 150 | 1000 | 20 |' "$L" || { echo "usage not counted once per message"; cat "$L"; exit 1; }
+          grep -q '^## Sessions (automatic)' "$w/.forge/logs/metrics.md" && grep -q '^2 sessions' "$w/.forge/logs/metrics.md" || { echo "report not refreshed"; cat "$w/.forge/logs/.session-errors" 2>/dev/null; (cd "$w" && "$R/scripts/report-metrics.sh" | tail -20; echo "rc=$?"); exit 1; }
+          g="$(mktemp -d)"; printf '{"session_id":"x","transcript_path":"%s/tr/cur2.jsonl","cwd":"%s","hook_event_name":"SessionStart"}' "$w" "$g" | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-end.sh"
+          sleep 2; [ ! -e "$g/.forge" ] || { echo "catch-up wrote into a non-git start folder"; exit 1; }
+          printf '{"transcript_path":"/nope","cwd":"/nope","hook_event_name":"SessionEnd"}' | "$R/adapters/claude-code/hooks/session-end.sh"; echo "never blocks: $?"
+          echo "G1 ok"
 
       - name: Plugin copy matches the sources
         run: adapters/claude-code/sync-plugin.sh --check
@@ -159,17 +707,118 @@ jobs:
         run: |
           HOME="$(mktemp -d)" ./install.sh | grep -q 'scripts run'
 
+      - name: playbook suggest ranks entries by the task's words
+        run: |
+          out="$(scripts/playbook.sh suggest "batch delete rows with cascade relationships")"
+          printf '%s\n' "$out" | head -1 | grep -q '(score [0-9]' || { echo "$out"; exit 1; }
+          scripts/playbook.sh suggest "zzzq qqqz" | grep -q 'no entry matches'
+
       - name: Playbook index works
         run: scripts/playbook.sh stacks
 
-      - name: Verdict check catches a softened verdict
+      - name: Verdict check catches softened verdicts, unparsable findings and bad waivers
         run: |
           set -e
-          t="$(mktemp -d)"
-          printf 'Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all\n\n### [HIGH] Correctness - a:1\nx\n\nVerdict: Approve with comments\n' > "$t/soft.md"
-          printf 'Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all\n\n### [HIGH] Correctness - a:1\nx\n\nVerdict: Request changes\n' > "$t/ok.md"
-          if scripts/verdict-check.sh "$t/soft.md"; then echo "softened verdict not caught"; exit 1; fi
-          scripts/verdict-check.sh "$t/ok.md"
+          V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"; W="$GITHUB_WORKSPACE/scripts/waive.sh"; t="$(mktemp -d)"; cd "$t"
+          H='Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all'
+          want() { e="$1"; shift; set +e; "$V" "$@" > out.txt 2>&1; r=$?; set -e; [ "$r" = "$e" ] || { echo "want $e got $r for $*"; cat out.txt; exit 1; }; }
+          printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Approve\n\nNote: authors may request changes later.\n' "$H" > a.md; want 1 a.md
+          printf '%s\n\n**[HIGH] Race - a:3**\n\nVerdict: Approve\n' "$H" > b.md; want 1 b.md
+          printf '%s\n\n- [MEDIUM] a:4 - leak -> fix\n\nVerdict: Approve with comments\n' "$H" > c.md; want 1 c.md
+          printf '%s\n\n| [HIGH] | a:5 |\n\n| HIGH | 1 |\n\nVerdict: Approve\n' "$H" > d.md; want 1 d.md
+          printf '%s\n\nThe [HIGH] issue above.\n\nVerdict: Approve\n' "$H" > e.md; want 2 e.md
+          printf '%s\n\nVerdict: Approve\nVerdict: Request changes\n' "$H" > f.md; want 1 f.md
+          printf '%s\n\n## Verdict\n\nApprove\n' "$H" > g.md; want 2 g.md
+          printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Request changes\n' "$H" > ok.md; want 0 ok.md
+          printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Approve with comments\n' "$H" > soft.md; want 1 soft.md
+          printf '{"verdict":"Request changes","findings":[]}' > ok.json; want 1 ok.md; rm ok.json
+          id="$("$W" add --file src/a.c --title leak --reason known --log s.md)"; [ "$id" = W-001 ]
+          old="$("$W" add --file src/a.c --title leak --reason old --expires 2020-01-01 --log s.md)"
+          printf '%s\n\n[MEDIUM] src/a.c:4 - leak -> fix waiver: W-009\n\nVerdict: Approve with comments\n' "$H" > w.md
+          want 1 w.md --suppressions s.md
+          sed "s/W-009/$id/" w.md > w1.md; want 0 w1.md --suppressions s.md
+          sed "s/W-009/$old/" w.md > w2.md; want 1 w2.md --suppressions s.md
+          want 2 ok.md --waived 1
+          printf '{"verdict":"Approve with comments","findings":[{"severity":"MEDIUM","file":"src/a.c","line":4,"title":"leak","waiver":".*"}]}' > w1.json
+          want 1 w1.md --suppressions s.md --json w1.json   # a regex-shaped waiver id is not a waiver
+          grep -q 'Waivers count only from the base branch' "$GITHUB_WORKSPACE/.github/workflows/pr-review.yml"
+
+      - name: review-prep skips drafts and restricted targets and flags self review
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-prep.sh"
+          t="$(mktemp -d)"; mkdir -p "$t/bin"; cd "$t"; git init -q -b main r; cd r; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm b; git remote add origin https://github.com/me/p.git
+          cat > "$t/bin/gh" <<GH
+          #!/bin/sh
+          case "\$*" in
+            "pr view"*) cat "$t/info" ;;
+            "api user"*) echo alice ;;
+            *) exit 1 ;;
+          esac
+          GH
+          chmod +x "$t/bin/gh"; export PATH="$t/bin:$PATH"
+          printf 'true\tmain\tbob\n' > "$t/info"; out="$("$P" 7)"; echo "$out" | grep -q 'SKIP: PR 7 is a draft'
+          printf 'false\trelease/1.2\tbob\n' > "$t/info"; out="$(FORGE_RESTRICTED_TARGETS='release/* hotfix/*' "$P" 7)"; echo "$out" | grep -q 'restricted branch'
+          set +e; out="$("$P" --force 7 2>&1)"; set -e; if echo "$out" | grep -q SKIP; then echo "--force ignored"; exit 1; fi
+          set +e; out="$("$P" 7 --force 2>&1)"; set -e; if echo "$out" | grep -q SKIP; then echo "--force after the PR ignored"; exit 1; fi
+          mkdir -p release/x; out="$(FORGE_RESTRICTED_TARGETS='release/*' "$P" 7)"; rm -rf release; echo "$out" | grep -q 'restricted branch' || { echo "glob expanded against the checkout"; exit 1; }
+          printf 'false\tmain\tAlice\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; echo "$out" | grep -q 'SELF REVIEW'
+          printf 'false\tmain\tbob\n' > "$t/info"; set +e; out="$("$P" 7 2>&1)"; set -e; if echo "$out" | grep -qE 'SKIP|SELF'; then echo "false skip"; exit 1; fi
+          echo "C1 ok"
+
+      - name: doctor lists every problem and explains an Azure 403
+        run: |
+          set -e
+          D="$GITHUB_WORKSPACE/scripts/doctor.sh"
+          cd "$(mktemp -d)"; git init -q .
+          set +e; out="$(env -u FORGE_HOME "$D" --offline)"; rc=$?; set -e
+          [ "$rc" = 1 ] && echo "$out" | grep -q 'FORGE_HOME is not set' || { echo "$out"; exit 1; }
+          FORGE_HOME="$GITHUB_WORKSPACE" "$D" --offline > ok.txt || { cat ok.txt; exit 1; }
+          git remote add origin https://dev.azure.com/org/proj/_git/repo
+          python3 -c 'import http.server as h
+          class H(h.BaseHTTPRequestHandler):
+              def do_GET(s): s.send_response(403); s.end_headers()
+              def log_message(s,*a): pass
+          srv=h.HTTPServer(("127.0.0.1",0),H); open("port","w").write(str(srv.server_address[1])); srv.handle_request()' &
+          i=0; while [ ! -s port ] && [ $i -lt 50 ]; do i=$((i+1)); python3 -c 'import time; time.sleep(0.1)'; done
+          set +e; out="$(FORGE_HOME="$GITHUB_WORKSPACE" FORGE_AZURE_PAT=x FORGE_AZURE_API="http://127.0.0.1:$(cat port)" "$D")"; rc=$?; set -e
+          [ "$rc" = 1 ] && echo "$out" | grep -q 'VPN' || { echo "$out"; exit 1; }
+          echo "C2 ok"
+
+      - name: pr-watch runs only inside its --hours and --days window
+        run: |
+          set -e
+          W="$GITHUB_WORKSPACE/scripts/pr-watch.sh"; t="$(mktemp -d)"; export FORGE_STATE_HOME="$t"
+          FORGE_WATCH_NOW="09 3" "$W" --hours 10-20 --days 1-5; [ ! -e "$t/watch" ] || { echo "ran outside the hours"; exit 1; }
+          FORGE_WATCH_NOW="12 6" "$W" --hours 10-20 --days 1-5; [ ! -e "$t/watch" ] || { echo "ran on a weekend"; exit 1; }
+          set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-20 --days 1-5 2>"$t/err.txt"; rc=$?; set -e
+          [ "$rc" = 1 ] && grep -q 'watch-repos.txt' "$t/err.txt" || { echo "did not run inside the window ($rc)"; cat "$t/err.txt"; exit 1; }
+          set +e; FORGE_WATCH_NOW="12 3" "$W" --hours 10-25 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ]
+          set +e; FORGE_WATCH_NOW="09 3" "$W" --hours 10-20 --days 9-1 2>/dev/null; rc=$?; set -e; [ "$rc" = 2 ] || { echo "bad days not caught outside the hours"; exit 1; }
+          rm -rf "$t/watch" "$t/reviews"   # the run inside the window above created them
+          FORGE_WATCH_NOW="12 3" "$W" --hours 22-6; [ ! -e "$t/watch" ] || { echo "overnight range ran at noon"; exit 1; }
+          set +e; FORGE_WATCH_NOW="23 3" "$W" --hours 22-6 2>/dev/null; rc=$?; set -e; [ "$rc" = 1 ] || { echo "overnight range did not run at 23:00 ($rc)"; exit 1; }
+          echo "C3 ok"
+
+      - name: review-split shards by module and merges sidecars to the worst verdict
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/review-split.sh"; V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          echo a > r.txt; git add .; git commit -qm b
+          for m in app/one app/two lib/core; do mkdir -p "$m"; for i in 1 2 3; do printf 'x\ny\n' > "$m/f$i.txt"; done; done
+          mkdir -p app/auth; printf 'x\n' > app/auth/login.txt; git add .; git commit -qm h
+          X_OUT="$("$X" plan HEAD~1 HEAD --files 4)"; printf '%s\n' "$X_OUT"
+          [ "$(printf '%s\n' "$X_OUT" | grep -c '^shard')" -ge 3 ]
+          printf '%s\n' "$X_OUT" | head -1 | grep -q 'app/auth/login.txt' || { echo "HIGH module not first"; exit 1; }
+          [ "$(printf '%s\n' "$X_OUT" | tr ' ' '\n' | grep -c '\.txt$')" = 10 ] || { echo "files lost or repeated"; exit 1; }
+          printf '{"verdict":"Approve","findings":[{"severity":"LOW","file":"app/one/f1.txt","line":1,"title":"Nit","waiver":null}]}' > s1.json
+          printf '{"verdict":"Request changes","findings":[{"severity":"HIGH","file":"lib/core/f2.txt","line":2,"title":"Race","waiver":null},{"severity":"LOW","file":"APP/one/f1.txt","line":1,"title":"nit","waiver":null}]}' > s2.json
+          "$X" merge out.md s1.json s2.json --base a --head b
+          jq -e '.verdict == "Request changes" and (.findings|length) == 2' out.json >/dev/null
+          "$V" out.md
+          echo "C4 ok"
 
       - name: review-prep runs all scans in one command
         run: |
@@ -181,6 +830,17 @@ jobs:
           out="$("$R/scripts/review-prep.sh" main..feat)"
           for h in "-- TRIAGE" "-- IMPACT" "-- REUSE" "-- PLAYBOOK" "-- TIMINGS"; do echo "$out" | grep -q -e "$h" || { echo "missing $h"; exit 1; }; done
           echo x >> src/a.txt; "$R/scripts/review-prep.sh" --local | grep -q "uncommitted"
+          # --diff appends the READ files' diffs, also for new files in local mode
+          "$R/scripts/review-prep.sh" main..feat --diff | awk '/^-- DIFF/{f=1} f' | grep -q '^+let a = 2' || { echo "--diff missing the change"; exit 1; }
+          printf 'new\n' > src/n.txt; "$R/scripts/review-prep.sh" --local --diff | grep -q '^new file: src/n.txt' || { echo "--diff missing a new file"; exit 1; }
+          printf 'a\000\001b' > src/b.bin; if "$R/scripts/review-prep.sh" --local --diff | LC_ALL=C grep -q "$(printf '\001')"; then echo "binary dumped"; exit 1; fi; rm -f src/b.bin
+          python3 -c 'open("src/min.txt","w").write("x"*400000)'; out="$(FORGE_READ_BUDGET=10 "$R/scripts/review-prep.sh" --local --diff)"; rm -f src/min.txt
+          [ "$(printf '%s' "$out" | wc -c)" -lt 20000 ] && printf '%s\n' "$out" | grep -q 'diff cut at' || { echo "byte cap"; exit 1; }
+          # the playbook section lists matching entries, not the whole index
+          git checkout -q -- . ; rm -f src/n.txt; git checkout -q -b pb main; mkdir -p app
+          printf 'batch delete cascade relationships\n' > app/Store.swift; git add .; git commit -qm pb  # forge-allow: a stack fixture
+          pb="$("$R/scripts/review-prep.sh" main..pb | awk '/^-- PLAYBOOK/{f=1;next} /^-- TIMINGS/{f=0} f')"
+          printf '%s\n' "$pb" | grep -q '(score [0-9]' && [ "$(printf '%s\n' "$pb" | grep -c '^IOS-')" -le 8 ] || { printf '%s\n' "$pb"; exit 1; }  # forge-allow
 
   macos:
     # The scripts must work with the BSD tools that ship on macOS (sed, awk), not only GNU ones.

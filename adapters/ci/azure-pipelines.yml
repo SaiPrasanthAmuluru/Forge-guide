@@ -20,7 +20,7 @@ steps:
     persistCredentials: false
 
   - script: |
-      git clone --depth 1 --branch v0.1.1 https://github.com/SaiPrasanthAmuluru/Forge-guide.git "$(Agent.TempDirectory)/forge"
+      git clone --depth 1 --branch v0.1.4 https://github.com/SaiPrasanthAmuluru/Forge-guide.git "$(Agent.TempDirectory)/forge"
       # pinned to a release tag so later toolkit changes cannot alter your reviews (use main to track latest)
       if [ -n "$FORGE_AGENT_INSTALL" ]; then sh -c "$FORGE_AGENT_INSTALL"; fi
     displayName: Fetch Forge-guide and install the agent
@@ -30,7 +30,7 @@ steps:
   - script: |
       # In a PR build the checkout is the merge commit: parent 1 = target tip, parent 2 = source tip.
       "$(Agent.TempDirectory)/forge/scripts/ci-review.sh" \
-        --base HEAD^1 --head HEAD^2 --pr "$(System.PullRequest.PullRequestId)" --host azure
+        --base HEAD^1 --head HEAD^2 --pr "$(System.PullRequest.PullRequestId)" --host azure --isolate
     displayName: Forge review
     env:
       SYSTEM_ACCESSTOKEN: $(System.AccessToken)

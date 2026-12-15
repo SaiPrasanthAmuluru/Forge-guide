@@ -39,10 +39,13 @@ done
 [ "$local_mode" = 1 ] && { base="HEAD"; head="working tree"; }
 [ -n "$base" ] || { echo "usage: scripts/diff-scope.sh <base> [head] [--budget N] | --local [--budget N]" >&2; exit 2; }
 
-# -M: follow renames (a rename with no edits is not a change worth reading).
+# -M: follow renames (a rename with no edits is not a change worth reading). With -z a rename is
+# "add<TAB>del<TAB>" then the old and the new path as separate NUL fields; keep the new path.
+nz() { tr '\000' '\n' | awk -F'\t' 'pend == 2 { pend = 1; next } pend == 1 { print a "\t" d "\t" $0; pend = 0; next }
+  NF >= 3 && $3 == "" { a = $1; d = $2; pend = 2; next } { print }'; }
 if [ "$local_mode" = 1 ]; then
   # Uncommitted work = tracked changes vs HEAD (staged and unstaged) plus untracked, non-ignored files.
-  numstat="$(git diff --numstat -M HEAD)" || exit 1
+  numstat="$(git diff --numstat -z -M HEAD | nz)" || exit 1
   while IFS= read -r uf; do
     [ -n "$uf" ] || continue
     if grep -Iq . "$uf" 2>/dev/null; then ul="$(wc -l < "$uf" | tr -d ' ')"; numstat="${numstat:+$numstat
@@ -53,7 +56,7 @@ if [ "$local_mode" = 1 ]; then
 $(git ls-files --others --exclude-standard)
 EOF_UNTRACKED
 else
-  numstat="$(git diff --numstat -M "$base...$head")" || exit 1
+  numstat="$(git diff --numstat -z -M "$base...$head" | nz)" || exit 1
 fi
 [ -n "$numstat" ] || { echo "no changes between $base and $head"; exit 0; }
 
@@ -91,15 +94,24 @@ printf '%s\n' "$numstat" | awk -F'\t' -v risk_file="$RISK_FILE" -v budget="$budg
     q = lower(p)
     return (q ~ /\.pbxproj$/ || q ~ /\.xcscheme$/ || q ~ /\.xcworkspacedata$/ || q ~ /\.xcuserstate$/)
   }
+  # Token form: camelCase split with "_" and lowercased (AuthManager -> auth_manager, NSLock -> ns_lock).
+  function tokens(p,   i, c, pc, nc, o) {
+    o = ""
+    for (i = 1; i <= length(p); i++) {
+      c = substr(p, i, 1); pc = substr(p, i - 1, 1); nc = substr(p, i + 1, 1)
+      if (i > 1 && c ~ /[A-Z]/ && (pc ~ /[a-z0-9]/ || (pc ~ /[A-Z]/ && nc ~ /[a-z]/))) o = o "_"
+      o = o c
+    }
+    return lower(o)
+  }
   function is_high(p,   i, q) {
-    q = lower(p)
+    q = tokens(p)
+    if (q ~ /\.(md|markdown)$/) sub(/[^\/]*$/, "", q)   # docs: only a risky folder makes them HIGH
     for (i = 0; i < nrisk; i++) if (q ~ risk[i]) return 1
     return 0
   }
   {
     add = $1; del = $2; path = $3
-    # rename lines look like "old => new" or "{a => b}/x": keep the new path.
-    if (path ~ /=>/) { sub(/.*=> */, "", path); gsub(/[{}]/, "", path) }
     total_files++
     if (add == "-") { skipn++; skipl[skipn] = path "  (binary)"; next }
     total_add += add; total_del += del

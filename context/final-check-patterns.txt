@@ -4,4 +4,4 @@
 todo-no-ref	(TODO|FIXME|XXX)([^A-Za-z0-9]|$)	(#[0-9]+|[A-Z][A-Z0-9]+-[0-9]+|https?://)
 debug-print	(console\.log\(|debugger;|NSLog\(|debugPrint\(|System\.out\.println\(|print_r\(|var_dump\()
 conflict-marker	:[0-9]+:(<<<<<<<|>>>>>>>|=======$)
-focus-test	(fdescribe\(|fit\(|it\.only\(|describe\.only\(|test\.only\()
+focus-test	(^|[^A-Za-z0-9_$.])(fdescribe|fit)\(|(^|[^A-Za-z0-9_$])(it|describe|test)\.only\(

@@ -4,49 +4,156 @@
 # MEDIUM means "Request changes"; an author pass never approves. Reviews have come out softer
 # than that ("Approve with comments" beside an open HIGH), so this checks the draft mechanically.
 #
-# Usage: scripts/verdict-check.sh <review.md> [--waived N]
-#        cat review.md | scripts/verdict-check.sh - [--waived N]
-#   --high N     number of HIGH files the triage listed; the review must state "HIGH read: N/N"
-#   --waived N   number of MEDIUM findings that have an entry in logs/suppressions.md
-#                (this script does not read that file; pass the count)
-# Counts findings from "### [SEVERITY] ..." headings and one-line "[SEVERITY] file:line ..."
-# entries. The stated verdict is the last line that mentions "verdict", else the last line
-# that says Request changes / Approve / No findings.
-# Exit: 0 consistent, 1 the stated verdict is softer than the findings require,
-#       2 no verdict line found (cannot check). Prints the required verdict either way.
+# Usage: scripts/verdict-check.sh <review.md|-> [--json FILE] [--suppressions FILE] [--high N]
+#   --json FILE          findings sidecar; default <review>.json beside the review, else the
+#                        <!-- forge-review-json {...} --> block inside it. Needs jq.
+#   --suppressions FILE  waiver log; default .forge/logs/suppressions.md, else the toolkit's
+#                        logs/suppressions.md. On a PR, pass the base branch's copy: the
+#                        checkout's own log is written by the PR author.
+#   --high N             HIGH files the triage listed; the review must state "HIGH read: N/N"
+# Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
+# table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
+# safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
+# Request changes, Approve, Approve with comments, No blocking findings, or No findings from this
+# author pass. A waived MEDIUM carries "waiver: W-123" (scripts/waive.sh); the id must be in the
+# log with the same file and title and not expired. With a sidecar, its verdict and per-severity
+# counts must match the markdown.
+# Exit: 0 consistent, 1 the verdict is softer than the findings (or sources disagree),
+#       2 cannot check (no or unknown verdict, unparsable finding, unreadable input).
 # Bash 3.2 / BSD safe. Read-only.
 set -u
-f="${1:-}"; waived=0; highn=""
-[ -n "$f" ] || { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-shift
-while [ $# -gt 0 ]; do case "$1" in --waived) waived="${2:-0}"; shift 2 ;; --high) highn="${2:-}"; shift 2 ;; *) shift ;; esac; done
-tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
-if [ "$f" = "-" ]; then cat > "$tmp"; else cat "$f" > "$tmp" 2>/dev/null || { echo "cannot read $f" >&2; exit 2; }; fi
+here="$(cd "$(dirname "$0")/.." && pwd)"
+f=""; highn=""; json=""; supp=""
+[ $# -gt 0 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --high) highn="${2:-}"; shift 2 ;;
+    --json) json="${2:-}"; shift 2 ;;
+    --suppressions) supp="${2:-}"; shift 2 ;;
+    --waived) echo "verdict-check: --waived N was removed; put 'waiver: W-xxx' on each waived finding (scripts/waive.sh)" >&2; exit 2 ;;
+    -*) [ "$1" = "-" ] && { f="-"; shift; continue; }; echo "verdict-check: unknown option $1" >&2; exit 2 ;;
+    *) f="$1"; shift ;;
+  esac
+done
+[ -n "$f" ] || { echo "verdict-check: give the review file" >&2; exit 2; }
+TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
+if [ "$f" = "-" ]; then cat > "$TD/r"; else cat "$f" > "$TD/r" 2>/dev/null || { echo "cannot read $f" >&2; exit 2; }; fi
 
-count() { grep -Ec "^(### +)?\[$1\]" "$tmp" || true; }
-crit="$(count CRITICAL)"; high="$(count HIGH)"; med="$(count MEDIUM)"; low="$(count LOW)"; nit="$(count NIT)"
-med_open=$((med - waived)); [ "$med_open" -ge 0 ] || med_open=0
-author=0; grep -Eq '^Reviewed:.*Pass: *author' "$tmp" && author=1
+# 1. Markdown findings -> md.tsv (sev, file, line, title, waiver); unparsable tokens -> bad.
+awk -v out="$TD" '
+  function trim(s) { gsub(/^[ \t*#|-]+|[ \t*|]+$/, "", s); return s }
+  BEGIN { tok = "\\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\\]"; n = 0 }
+  /^[ \t]*```/ { fence = !fence; next }
+  fence { next }
+  /<!-- forge-review-json/ { injson = 1 }
+  injson { if ($0 ~ /-->/) injson = 0; next }
+  /^## / { cur = 0 }
+  {
+    if (match($0, tok)) {
+      sev = substr($0, RSTART + 1, RLENGTH - 2); after = substr($0, RSTART + RLENGTH)
+      if ($0 ~ "^#+ +" tok || $0 ~ "^\\*\\*" tok || $0 ~ "^[-*] +(\\*\\*)?" tok || $0 ~ "^" tok " " || $0 ~ "^\\|.*" tok) {
+        file = ""; line = ""; title = after
+        if (match(after, /[A-Za-z0-9_.\/+@-]+:[0-9]+/)) {
+          loc = substr(after, RSTART, RLENGTH); pre = substr(after, 1, RSTART - 1); post = substr(after, RSTART + RLENGTH)
+          i = index(loc, ":"); file = substr(loc, 1, i - 1); line = substr(loc, i + 1)
+          sub(/[ \t]*(-|\|)?[ \t]*$/, "", pre)
+          if (trim(pre) != "") title = pre; else { title = post; sub(/^[ \t]*(-|\|)[ \t]*/, "", title); sub(/[ \t]*->.*$/, "", title) }
+        }
+        sub(/[ \t]*[Ww]aiver:.*$/, "", title)
+        n++; cur = n; S[n] = sev; F[n] = file; L[n] = line; T[n] = trim(title); W[n] = ""
+        if (match($0, /[Ww]aiver:\**[ \t]*W-[0-9]+/)) { w = substr($0, RSTART, RLENGTH); sub(/.*W-/, "W-", w); W[n] = w }
+      } else { print NR ": " $0 > (out "/bad") }
+      next
+    }
+    if (cur && W[cur] == "" && match($0, /[Ww]aiver:\**[ \t]*W-[0-9]+/)) { w = substr($0, RSTART, RLENGTH); sub(/.*W-/, "W-", w); W[cur] = w }
+  }
+  END { for (i = 1; i <= n; i++) print S[i] "\t" F[i] "\t" L[i] "\t" T[i] "\t" W[i] > (out "/md.tsv") }
+' "$TD/r"
+: >> "$TD/md.tsv"
+if [ -s "$TD/bad" ]; then
+  echo "cannot count a severity token on these lines (use ### [SEV], **[SEV], - [SEV], [SEV] path:line, or a table row):"
+  head -5 "$TD/bad"; exit 2
+fi
 
+# 2. The verdict: exactly one value, from the allowed list.
+canon() { # value -> canonical verdict, or empty
+  v="$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/\*//g; s/^[ :]*//')"
+  case "$v" in
+    "request changes"*) echo "Request changes" ;;
+    "approve with comments"*) echo "Approve with comments" ;;
+    "approve"*) echo "Approve" ;;
+    "no blocking findings"*) echo "No blocking findings" ;;
+    "no findings from this author pass"*) echo "No findings from this author pass" ;;
+  esac
+}
+awk '/^[ \t]*```/{f=!f; next} f{next} /<!-- forge-review-json/{j=1} j{ if (/-->/) j=0; next }
+     /^[ \t]*(\*\*)?[Vv]erdict(\*\*)?[ \t]*:/ { sub(/^[ \t]*(\*\*)?[Vv]erdict(\*\*)?[ \t]*:(\*\*)?/, ""); print }' "$TD/r" > "$TD/verdicts"
+: > "$TD/canon"
+while IFS= read -r v; do
+  c="$(canon "$v")"
+  [ -n "$c" ] || { echo "verdict '$v' is not one of: Request changes, Approve, Approve with comments, No blocking findings, No findings from this author pass"; exit 2; }
+  echo "$c" >> "$TD/canon"
+done < "$TD/verdicts"
+nv="$(sort -u "$TD/canon" | grep -c . || true)"
+[ "$nv" -gt 0 ] || { echo "no 'Verdict: <value>' line found; cannot check"; exit 2; }
+[ "$nv" -eq 1 ] || { echo "MISMATCH: different verdict lines:"; sort -u "$TD/canon"; exit 1; }
+stated="$(head -1 "$TD/canon")"
+
+# 3. The sidecar, when there is one: same verdict, same counts per severity.
+if [ -z "$json" ] && [ "$f" != "-" ] && [ -f "${f%.*}.json" ] && [ "${f%.*}.json" != "$f" ]; then json="${f%.*}.json"; fi
+if [ -n "$json" ]; then cp "$json" "$TD/j" 2>/dev/null || { echo "cannot read $json" >&2; exit 2; }
+else awk '/<!-- forge-review-json/{f=1; sub(/.*<!-- forge-review-json/, "")} f{ if (/-->/) { sub(/-->.*/, ""); print; exit } print }' "$TD/r" > "$TD/j"; fi
+src="markdown"
+if grep -q '[^[:space:]]' "$TD/j" 2>/dev/null; then
+  command -v jq >/dev/null 2>&1 || { echo "a findings sidecar is present but jq is not installed; cannot check" >&2; exit 2; }
+  jv="$(jq -r '.verdict // ""' "$TD/j" 2>/dev/null)" || { echo "the findings sidecar is not valid JSON" >&2; exit 2; }
+  jq -r '.findings[]? | [(.severity|ascii_upcase), (.file // ""), ((.line // "")|tostring), (.title // ""), (.waiver // "")] | @tsv' "$TD/j" > "$TD/js.tsv" 2>/dev/null \
+    || { echo "the findings sidecar has no readable findings list" >&2; exit 2; }
+  [ "$(canon "$jv")" = "$stated" ] || { echo "MISMATCH: sidecar verdict '$jv' differs from the review's 'Verdict: $stated'"; exit 1; }
+  for s in CRITICAL HIGH MEDIUM LOW NIT; do
+    a="$(cut -f1 "$TD/md.tsv" | grep -cx "$s" || true)"; b="$(cut -f1 "$TD/js.tsv" | grep -cx "$s" || true)"
+    [ "$a" = "$b" ] || { echo "MISMATCH: $s findings: $a in the review text, $b in the sidecar"; exit 1; }
+  done
+  cp "$TD/js.tsv" "$TD/use.tsv"; src="sidecar"
+else
+  cp "$TD/md.tsv" "$TD/use.tsv"
+fi
+
+# 4. Waivers: MEDIUM only, listed in the log for the same file and title, not expired.
+if [ -z "$supp" ]; then if [ -f .forge/logs/suppressions.md ]; then supp=.forge/logs/suppressions.md; else supp="$here/logs/suppressions.md"; fi; fi
+today="$(date +%Y-%m-%d)"; waived=0
+lc() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }
+while IFS="$(printf '\t')" read -r sev file line title wid; do
+  [ -n "$wid" ] || continue
+  case "$wid" in W-[0-9]*) case "${wid#W-}" in *[!0-9]*) wid="" ;; esac ;; *) wid="" ;; esac
+  [ -n "$wid" ] || { echo "waiver id on $file:$line is not of the form W-123 (stays open)"; continue; }
+  if [ "$sev" != MEDIUM ]; then echo "waiver $wid ignored: only MEDIUM findings can be waived ($sev $file:$line)"; continue; fi
+  row="$(grep -E "^\| *$wid *\|" "$supp" 2>/dev/null | head -1)"
+  [ -n "$row" ] || { echo "waiver $wid not found in $supp ($file:$line stays open)"; continue; }
+  wfile="$(printf '%s' "$row" | awk -F'|' '{print $3}')"; wtitle="$(printf '%s' "$row" | awk -F'|' '{print $4}')"
+  wexp="$(printf '%s' "$row" | awk -F'|' '{print $7}' | tr -d ' ')"
+  [ "$(lc "$wfile")" = "$(lc "${file#./}")" ] || { echo "waiver $wid is for$wfile, not $file ($file:$line stays open)"; continue; }
+  [ "$(lc "$wtitle")" = "$(lc "$title")" ] || { echo "waiver $wid title '$(lc "$wtitle")' does not match '$title' (stays open)"; continue; }
+  if [ -n "$wexp" ] && [ "$wexp" != "-" ] && [ "$wexp" \< "$today" ]; then echo "waiver $wid expired on $wexp ($file:$line stays open)"; continue; fi
+  waived=$((waived + 1))
+done < "$TD/use.tsv"
+
+cnt() { cut -f1 "$TD/use.tsv" | grep -cx "$1" || true; }
+crit="$(cnt CRITICAL)"; high="$(cnt HIGH)"; med="$(cnt MEDIUM)"; low="$(cnt LOW)"; nit="$(cnt NIT)"
+med_open=$((med - waived))
+author=0; grep -Eq '^Reviewed:.*Pass: *author' "$TD/r" && author=1
 if [ $((crit + high + med_open)) -gt 0 ]; then required="Request changes"; else required="a pass (Approve / Approve with comments / No blocking findings)"; fi
-echo "findings: CRITICAL $crit, HIGH $high, MEDIUM $med (waived $waived), LOW $low, NIT $nit"
-
-stated="$(awk '{ L[NR]=$0 } END { for (i=NR; i>=1; i--) if (tolower(L[i]) ~ /verdict/) { print L[i] " " L[i+1] " " L[i+2]; exit } }' "$tmp")"
-[ -n "$stated" ] || stated="$(grep -Ei 'request changes|approve|no findings from this author pass' "$tmp" | tail -n 1)"
-if [ -z "$stated" ]; then echo "no verdict line found; required: $required"; exit 2; fi
-echo "stated:   $stated"
+echo "findings ($src): CRITICAL $crit, HIGH $high, MEDIUM $med (waived $waived), LOW $low, NIT $nit"
+echo "stated:   Verdict: $stated"
 echo "required: $required"
-
-low_stated="$(printf '%s' "$stated" | tr '[:upper:]' '[:lower:]')"
-approves=0
-case "$low_stated" in *"request changes"*) approves=0 ;; *"no findings from this author pass"*) approves=0 ;; *approv*) approves=1 ;; esac
+case "$stated" in Approve*|"No blocking findings") approves=1 ;; *) approves=0 ;; esac
 if [ "$approves" = 1 ] && [ $((crit + high + med_open)) -gt 0 ]; then
-  echo "MISMATCH: the verdict approves but $((crit + high + med_open)) blocking finding(s) are open."; exit 1
+  echo "MISMATCH: the verdict passes the change but $((crit + high + med_open)) blocking finding(s) are open."; exit 1
 fi
 if [ "$approves" = 1 ] && [ "$author" = 1 ]; then
   echo "MISMATCH: an author pass (not independent) never approves."; exit 1
 fi
-hr="$(grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "$tmp" | tail -n 1 | tr -d ' ')"
+hr="$(grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "$TD/r" | tail -n 1 | tr -d ' ')"
 if [ -n "$hr" ]; then
   hx="$(printf '%s' "$hr" | sed 's/HIGHread://; s#/.*##')"; hy="$(printf '%s' "$hr" | sed 's#.*/##')"
   if [ "$hx" -lt "$hy" ]; then echo "MISMATCH: only $hx of $hy HIGH-risk files were read; read the rest or mark the review partial."; exit 1; fi

@@ -58,7 +58,7 @@ run").
 |---|---|---|---|
 | High-risk domains | exhaustive, repo-wide | exhaustive cross-call-site + verify-before-asserting | scoped to file/module unless a shared contract is touched |
 | Sibling-instance check | every sibling in the file/domain | siblings in the same file/type; rest listed as not checked | the instance and its direct neighbours; rest listed |
-| Independent pass before a PR | every non-trivial change, whole diff | high-risk hunks, plus any new public type/parameter/ownership decision | not run (disclosed) |
+| Independent pass before a PR | every change beyond the lite path in `AGENTS.md`, whole diff | high-risk hunks, plus any new public type/parameter/ownership decision | not run (disclosed) |
 | Cleanup notes, "what this got right" | included | omitted unless asked | omitted |
 
 Use `fast` for work outside the high-risk domains (copy, simple views, test-only changes);
@@ -92,10 +92,10 @@ that a CRITICAL/HIGH in a high-risk area can be missed - that is the trade, not 
 - **Fewer, well-justified findings beat padding.** Don't flag idiomatic patterns as
   violations. Don't run a linter to confirm a lint-catchable issue. If unsure, Low
   confidence rather than asserted fact.
-- **Suppression (MEDIUM only).** Inline marker
-  `// forge-guide-ignore: <RULE-ID> reason: <short justification>` plus an entry in
-  `logs/suppressions.md` (rule, file:line, reason, date). CRITICAL and HIGH are never
-  suppressible.
+- **Suppression (MEDIUM only).** `scripts/waive.sh add` records it in `logs/suppressions.md`
+  (file, finding title, reason, expiry) and prints an id; the finding carries `waiver: W-xxx`.
+  `verdict-check.sh` counts it only when id, file and title match and it has not expired.
+  CRITICAL and HIGH are never suppressible.
 
 ## Mandatory checks (never conditional on being asked)
 
@@ -141,7 +141,7 @@ ambiguity so the next pass is cheaper.
   (see the stack playbook).
 - **Independent pass.** Before a PR is raised, a pass by something other than the context
   that wrote the change is required: a fresh reviewer session or subagent, a separate review
-  tool, or a human. Scope follows the Mode table above (every non-trivial change in
+  tool, or a human. Lite-path changes (`AGENTS.md`) are exempt. Scope follows the Mode table above (every other change in
   `strict`; high-risk domains - concurrency, persistence ordering, shared
   checkpoint/contract - plus any new public type, parameter or ownership decision in
   `standard`; not run in `fast`, disclosed). Tick it in the spec's `verification.md`;

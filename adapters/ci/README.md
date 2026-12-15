@@ -38,8 +38,12 @@ are in your agent's documentation; keep the credential in a secret variable, nev
   `GITLAB_TOKEN`, `BITBUCKET_TOKEN`) removed from its environment, because it reads untrusted PR
   content. Only the posting step uses them.
 - It posts only if the first non-blank line of the output starts with `Reviewed:`.
-- Templates clone Forge-guide at the release tag `v0.1.1`. Create that tag in Forge-guide before
-  using them (`git tag v0.1.1 && git push origin v0.1.1`), or change it to `main` to track latest.
+- With `--isolate` (every template passes it) it first deletes the checkout's agent config
+  (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) with `scripts/scrub-agent-config.sh`, so a
+  PR cannot steer its own reviewer. The diff still shows changes to those files.
+- Templates clone Forge-guide at its newest release tag (`v0.1.4`), so later toolkit changes cannot
+  alter reviews; change it to `main` to track latest. `scripts/check-pins.sh` fails when a pin names a
+  tag that does not exist on the remote.
 - The comment carries a hidden marker. On the next push the runner finds its earlier comment by
   that marker and edits it in place; if the lookup or the edit fails it posts a new comment
   instead. `FORGE_REVIEW_MODE=new` always posts a new one. The lookup reads the first 100

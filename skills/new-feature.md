@@ -86,7 +86,10 @@ contracts; see `memory/quality-gate.md`'s mandatory checks.
 
 Break `tasks.md` into the smallest units that can each be verified independently. Note an
 estimated relative size (S/M/L) per task - this feeds the token ledger and helps catch
-tasks that are secretly too large and should be split further.
+tasks that are secretly too large and should be split further. Each task line also names its
+files, the tasks it waits for (`after:`) and a done-check (`specs/template/tasks.md`);
+`scripts/tasks-check.sh <spec dir>` checks them and lists what is ready, and `verify-spec.sh`
+runs it. Tick a task only when its files changed and its done-check passed.
 
 ## While implementing
 

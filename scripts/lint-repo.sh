@@ -4,7 +4,7 @@
 #
 # Usage: scripts/lint-repo.sh [--fast]     --fast skips the Markdown style pass
 # Checks, in order: shell syntax, shellcheck, codespell, markdownlint, long dashes,
-#   relative Markdown links, neutrality, size budget of the always-loaded files, and an optional
+#   relative Markdown links, version pins (check-pins.sh), neutrality, size budget of the always-loaded files, and an optional
 #   personal deny list (one regex per line in $FORGE_DENY_FILE, default ~/.forge/deny.txt, kept out of the repo).
 # Needs: codespell, shellcheck, markdownlint (npm i -g markdownlint-cli). A missing tool FAILS the
 # run (set FORGE_LINT_SKIP_MISSING=1 to downgrade that to a warning on a throwaway machine).
@@ -55,6 +55,8 @@ for f in $md_files; do
   done
 done > /tmp/forge-links.$$ 2>/dev/null
 if [ -s /tmp/forge-links.$$ ]; then cat /tmp/forge-links.$$; fail "broken relative link"; fi; rm -f /tmp/forge-links.$$
+echo "-- version pins"
+scripts/check-pins.sh || fail "version pins"
 echo "-- neutrality"
 scripts/neutrality-check.sh >/dev/null || { scripts/neutrality-check.sh | tail -5; fail "neutrality"; }
 echo "-- size budget (always-loaded files, bytes)"
@@ -63,10 +65,13 @@ budget() { # file max
   sz="$(wc -c < "$1" | tr -d ' ')"
   [ "$sz" -le "$2" ] && printf '  ok   %-30s %6d / %d\n' "$1" "$sz" "$2" || { printf '  OVER %-30s %6d / %d\n' "$1" "$sz" "$2"; fail "$1 grew past its budget; trim before adding"; }
 }
-budget AGENTS.md 11000
+budget AGENTS.md 3500
+budget memory/workflow.md 9500
 budget memory/constitution.md 4500
 budget memory/quality-gate.md 11500
-budget review/review-prompt.md 31000
+budget review/review-prompt.md 9800
+echo "-- token budget per load path (context/load-profiles.txt)"
+scripts/token-budget.sh --check | sed 's/^/  /' || fail "a load path is over its token budget"
 deny="${FORGE_DENY_FILE:-$HOME/.forge/deny.txt}"
 if [ -f "$deny" ]; then
   echo "-- personal deny list"

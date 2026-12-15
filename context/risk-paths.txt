@@ -1,24 +1,29 @@
 # Paths that make a changed file HIGH risk for scripts/diff-scope.sh.
-# One extended regex per line, matched against the LOWERCASED file path. Blank lines and
-# lines starting with # are ignored. HIGH-risk files are read first, are never dropped by
-# a --budget cut-off, and are the ones that get the full mandatory-check treatment.
+# One extended regex per line, matched against the path in TOKEN FORM: camelCase split with "_"
+# and lowercased (AuthManager.swift -> auth_manager.swift, NSLock -> ns_lock), so a pattern can
+# match whole words and "authors.md", "Clock.swift" or "blockchart.py" do not count. Separators
+# are / . _ - + and space. Markdown files are HIGH only when a folder above them matches.
+# Blank lines and lines starting with # are ignored. HIGH-risk files are read first, are never
+# dropped by a --budget cut-off, and are the ones that get the full mandatory-check treatment.
 #
 # Keep this list short and specific to your codebase: every pattern that matches too much
 # turns "high risk" into "everything" and the saving disappears. Edit freely. The defaults
 # below are generic; add your stack's own entries (examples in the comments).
 
 # auth / session / credentials
-(^|/)[^/]*(auth|login|logout|session|token|keychain|credential|oauth|biometric|secret)
+(^|[/._+ -])(auth|authn|authz|authentication|authorization|authorize[dr]?|authenticator|login|logout|signin|signout|session|token|keychain|credential|oauth|biometric|secret|password|passkey)s?([/._+ -]|$)
+# payment / cryptography / signing
+(^|[/._+ -])(payment|billing|checkout|crypto|cryptography|encrypt|encryption|decrypt|cipher|signing|signature|certificate|pinning)s?([/._+ -]|$)
 # persistence / schema
-(^|/)[^/]*(persistence|migration|database|schema|repository)
+(^|[/._+ -])(persistence|migration|database|schema|repository|repositories)s?([/._+ -]|$)
 # permission / capability config, reviewed like source code
-(^|/)[^/]*(permission|entitlement|capabilit)
+(^|[/._+ -])(permission|entitlement|capability|capabilities)s?([/._+ -]|$)
 # concurrency primitives
-(^|/)[^/]*(actor|dispatch|concurren|mutex|semaphore|thread|lock)
+(^|[/._+ -])(actor|dispatch|concurrency|concurrent|mutex|semaphore|thread|threading|lock|nslock|unfairlock|atomic)s?([/._+ -]|$)
 # deployment / pipeline config
 (^|/)(dockerfile|\.github/workflows/|azure-pipelines)
 # stack examples (uncomment what applies):
 # \.xcdatamodel                 # Core Data models
 # (^|/)info\.plist$             # iOS app config
-# (^|/)androidmanifest\.xml$    # Android app config
+# (^|/)android_manifest\.xml$   # Android app config (token form of AndroidManifest.xml)
 # (^|/)(build\.gradle|package\.json|pom\.xml)$   # dependency manifests

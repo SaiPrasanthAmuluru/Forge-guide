@@ -8,6 +8,9 @@
 # Options: --review   also run your agent on each new or updated PR and save the review (no posting)
 #          --max N    reviews per run with --review (default 2)
 #          --dry-run  print what would be reported, change nothing
+#          --hours A-B  run only between these local hours (e.g. 10-20 = 10:00 to 20:59; 22-6 wraps)
+#          --days A-B   run only on these weekdays, 1 = Monday ... 7 = Sunday (e.g. 1-5)
+#          Outside the window the run exits at once and touches nothing (schedule it hourly).
 # First run for a repo only records the PRs that already exist (no notifications).
 # A PR whose merge ref has disappeared (completed, abandoned, or now conflicting) is forgotten.
 # A moved target branch alone is not an update: the PR's own head is compared, not the merge commit.
@@ -16,14 +19,29 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 S="${FORGE_STATE_HOME:-$HOME/.forge}"
-rev=0; max=2; dry=0
+rev=0; max=2; dry=0; hours=""; days=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --review) rev=1 ;; --dry-run) dry=1 ;; --max) shift; max="${1:-2}" ;;
-    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --hours) shift; hours="${1:-}" ;; --days) shift; days="${1:-}" ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac; shift
 done
+# Time window: "A-B" or "A". Checked before anything else, so a run outside it changes nothing.
+in_range() { # value range lo hi
+  r="$2"; case "$r" in *[!0-9-]*|""|-*|*-) echo "bad range '$r' (use A-B, e.g. $3-$4)" >&2; exit 2 ;; esac
+  a="${r%-*}"; b="${r#*-}"; a=$((10#$a)); b=$((10#$b)); v=$((10#$1))
+  { [ "$a" -ge "$3" ] && [ "$a" -le "$4" ] && [ "$b" -ge "$3" ] && [ "$b" -le "$4" ]; } || { echo "bad range '$r' (use A-B within $3-$4)" >&2; exit 2; }
+  # A > B wraps around: 22-6 is 22:00 to 06:59, 6-1 is Saturday to Monday
+  if [ "$a" -le "$b" ]; then [ "$v" -ge "$a" ] && [ "$v" -le "$b" ]; else [ "$v" -ge "$a" ] || [ "$v" -le "$b" ]; fi
+}
+nowh="${FORGE_WATCH_NOW:-$(date '+%H %u')}"; hh="${nowh% *}"; dd="${nowh#* }"
+# Both ranges are checked (a bad one is exit 2) before either can end the run.
+inh=0; ind=0
+if [ -n "$hours" ]; then in_range "$hh" "$hours" 0 23 || inh=1; fi
+if [ -n "$days" ]; then in_range "$dd" "$days" 1 7 || ind=1; fi
+[ "$inh" = 0 ] && [ "$ind" = 0 ] || exit 0
 mkdir -p "$S/watch" "$S/reviews"
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$S/watch.log"; [ "$dry" = 1 ] && printf '%s\n' "$*"; return 0; }
 notify() { # title message
@@ -86,7 +104,7 @@ while read -r label dir; do
 Use $here/review/review-prompt.md as the review rubric.
 Mode: standard. This is a fresh, read-only review: do not edit, stage, commit or push anything.
 Review pull request $n in the current checkout.
-Run $here/scripts/review-prep.sh $n once (it resolves the PR, then runs the triage, impact scan,
+Run $here/scripts/review-prep.sh $n --diff once (it resolves the PR, then runs the triage, impact scan,
 reuse scan and playbook index together; do not run them one by one). Do not ask questions or for
 permission; if something cannot be read, say so in the review. $tn
 Return only the finished review as Markdown, starting with the "Reviewed:" header line.

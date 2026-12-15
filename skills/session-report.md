@@ -23,7 +23,7 @@ report and build that section from the conversation; do not stop or invent conte
   saved to a file - pull the findings back from the conversation itself.
 - Any `playbooks/<stack>.md` entries added or referenced this session.
 
-- The computed numbers: run `scripts/report-metrics.sh [since-date]` once and paste its
+- The computed numbers: run `scripts/report-metrics.sh [--since "YYYY-MM-DD HH:MM"]` once and paste its
   tables into the sections below instead of recounting by hand. It reads
   `logs/token-ledger.md`, `logs/phase-ledger.md` and `logs/findings-ledger.md`.
 
@@ -220,7 +220,7 @@ below; a session with no spec is not exempt from that.
   pull conclusions already reached during the session.
 - **Backfill the logs, don't just summarize around them.** If `logs/token-ledger.md`,
   `logs/test-runs.md`, or `session-state.md` are still blank/template for work this report
-  covers - meaning the per-task logging instructions in `AGENTS.md` weren't
+  covers - meaning the per-task logging instructions in `memory/workflow.md` weren't
   followed live - write real entries into those files now (`ledger-append.sh`, `phase-log.sh`, `finding-log.sh`) from what's known this session,
   don't just let the report itself be the only record. Rough estimates are explicitly fine
   per the ledger's own rule; an approximate real entry beats a perfectly-accurate one that

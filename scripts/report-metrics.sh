@@ -1,12 +1,20 @@
 #!/usr/bin/env bash
 # report-metrics.sh - turn the three ledgers into the numbers the session report needs.
-# Usage: report-metrics.sh [since-YYYY-MM-DD]
+# Usage: report-metrics.sh [--since] [YYYY-MM-DD[ HH:MM]]   (also YYYY-MM-DDTHH:MM)
+# Ledger rows carry "YYYY-MM-DD HH:MM" (older rows only the date, read as 00:00), so --since can
+# start at a time of day, e.g. the start of this session.
 # Reads <state>/logs/{token-ledger,phase-ledger,findings-ledger}.md. Read-only; prints Markdown.
 # Rows with unknown tokens are counted but excluded from sums; nothing is invented.
 set -eu
 # shellcheck source=scripts/_state.sh disable=SC2154
 . "$(dirname "$0")/_state.sh"
+[ "${1:-}" = "--since" ] && shift
 since="${1:-0000-00-00}"
+case "$since" in
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) since="$since 00:00" ;;
+  [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9][T\ ][0-9][0-9]:[0-9][0-9]) since="$(printf '%s' "$since" | tr 'T' ' ')" ;;
+  *) echo "since: use YYYY-MM-DD or YYYY-MM-DD HH:MM" >&2; exit 2 ;;
+esac
 t="$state/logs/token-ledger.md"; p="$state/logs/phase-ledger.md"; fl="$state/logs/findings-ledger.md"
 for x in "$t" "$p" "$fl"; do [ -f "$x" ] || echo "(missing: $x - that section will be empty)" >&2; done
 [ -f "$t" ] || t=/dev/null; [ -f "$p" ] || p=/dev/null; [ -f "$fl" ] || fl=/dev/null
@@ -17,10 +25,11 @@ function num(s,  m){s=tolower(trim(s));gsub(/[~,]/,"",s);m=1
   if(s ~ /k$/){m=1000;sub(/k$/,"",s)} else if(s ~ /m$/){m=1000000;sub(/m$/,"",s)}
   if(s !~ /^[0-9]+(\.[0-9]+)?$/) return -1
   return s*m}
-function isrow(d){return d ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/}
+function isrow(d){return d ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]( [0-9][0-9]:[0-9][0-9])?$/}
+function at(d){return (length(d)==10)? d " 00:00" : d}
 function pct(a,b){return (b>0)? sprintf("%.0f%%",100*a/b) : "n/a"}
 function ext(s){return (s=="human-reviewer"||s=="other-agent"||s=="ci"||s=="production")}
-FILENAME==T { d=trim($2); if(!isrow(d)||d<since) next
+FILENAME==T { d=trim($2); if(!isrow(d)||at(d)<since) next
   nt++; ty=trim($4); tk=num($6); task=trim($3); key[task]=1
   tcount[ty]++; if(tk>=0){tsum[ty]+=tk; tall+=tk; tokd[task]+=tk; tk_n++} else unk++
   cl+=trim($7); rg+=trim($8)
@@ -28,20 +37,20 @@ FILENAME==T { d=trim($2); if(!isrow(d)||d<since) next
   ids[task]=ids[task] " " trim($9)
   n=split(trim($9),a,/[ ,]+/); for(i=1;i<=n;i++) if(a[i] ~ /^[A-Za-z]+-[0-9]+$/){loaded[a[i]]++; loadedTasks++}
   next }
-FILENAME==P { d=trim($2); if(!isrow(d)||d<since) next
+FILENAME==P { d=trim($2); if(!isrow(d)||at(d)<since) next
   ph=trim($4); tk=num($5); fr=num($6); why=trim($7); task=trim($3)
   np++; if(tk>=0){psum[ph]+=tk; pall+=tk; ptask[task]+=tk; if(ph=="rework") rw+=tk}
   if(fr>=0){frsum+=fr; frtask[task]+=fr}
   if(why!="" && why!="-"){cause[why]++; causeTok[why]+=(tk>0?tk:0)}
   next }
-FILENAME==F { d=trim($2); if(!isrow(d)||d<since) next
+FILENAME==F { d=trim($2); if(!isrow(d)||at(d)<since) next
   nf++; task=trim($3); sev=trim($4); fb=trim($5); st=trim($6); sh=trim($7); id=trim($8)
   by[fb]++; if(st=="true"){tr++; byTrue[fb]++; sevc[sev]++; if(ext(fb)){esc++; if(sh!="" && sh!="-") miss[sh]++}}
   else if(st=="false-positive"){fp++; byFP[fb]++} else wv++
   if(id!="" && id!="-" && st=="true"){hit[id]++; if((" " ids[task] " ") !~ ("[ ,]" id "[ ,]")) notloaded[id]++; hitN++}
   next }
 END{
- print "# Metrics" (since!="0000-00-00" ? " since " since : "")
+ print "# Metrics" (since!="0000-00-00 00:00" ? " since " since : "")
  print ""
  print "## Tokens by task type"
  if(nt==0) print "No token-ledger rows. Log each task with scripts/ledger-append.sh."
@@ -90,3 +99,38 @@ END{
   print "- Loaded but never hit by a finding (prune or keep, decide on more data):" (lo==""?" none":lo)
  }
 }' "$t" "$p" "$fl"
+
+# Sessions: written automatically by the session-end hook (scripts/session-ledger.sh).
+sl="$state/logs/session-ledger.md"
+echo
+echo "## Sessions (automatic)"
+if [ ! -f "$sl" ]; then echo "No session-ledger rows yet: the session-end hook writes one per session (adapters/)."; exit 0; fi
+awk -F'|' -v since="$since" '
+function trim(s){gsub(/^[ \t]+|[ \t]+$/,"",s);return s}
+function med(a, n,   i, j, t){ for(i=2;i<=n;i++){t=a[i];for(j=i-1;j>=1&&a[j]>t;j--)a[j+1]=a[j];a[j+1]=t} return n? (n%2? a[(n+1)/2] : (a[n/2]+a[n/2+1])/2) : 0 }
+function k(x){ return x>=1000000? sprintf("%.1fM", x/1000000) : x>=1000? sprintf("%.0fk", x/1000) : sprintf("%d", x) }
+{ d=trim($2); if(d !~ /^[0-9][0-9][0-9][0-9]-/ || d<since) next
+  n++; day[n]=substr(d,1,10); tot[n]=trim($15)+0; act[n]=trim($7)+0; tc[n]=trim($9)+0; inp+=trim($10); cr+=trim($11); out+=trim($12); fr_[n]=trim($10)+trim($12)
+  pth=trim($16); pc[pth]++; pt[pth]+=tot[n]; proj[trim($4)]++; sid[n]=trim($3) " " trim($4) " " d
+  split(trim($17), r, / *\/ */); if(r[1]+0>0){ rv+=r[1]; rs++; sub(/k tok/,"",r[3]); for(j=1;j<=r[1];j++){ rn++; rmin[rn]=r[2]+0; rtok[rn]=r[3]*1000; rcalls[rn]=r[4]+0 } }
+  m=split(trim($18), fs, " "); for(i=1;i<=m;i++) if(fs[i]!="-") fr[fs[i]]++
+  if(day[n]>last) last=day[n] }
+END {
+  if(n==0){ print "No sessions in this period."; exit }
+  for(i=1;i<=n;i++){ T[i]=fr_[i]; A[i]=act[i]; C[i]=tc[i]; all+=tot[i] }
+  printf "%d sessions. Per session (main context): median %s fresh tokens (input, cache writes, output), %.0f active min, %d tool calls.\n", n, k(med(T,n)), med(A,n), med(C,n)
+  printf "All tokens incl. cache reads and subagents: %s. Fresh: %s input + %s output.\n", k(all), k(inp), k(out)
+  if(inp+cr>0) printf "Cache reads are %.0f%% of input (billed far below fresh input): the higher, the cheaper each turn.\n", 100*cr/(inp+cr)
+  print ""; print "| Path | Sessions | Avg tokens (all) |"; print "|---|---|---|"
+  for(p in pc) printf "| %s | %d | %s |\n", p, pc[p], k(pt[p]/pc[p])
+  if(rn>0){ for(i=1;i<=rn;i++){ revm[i]=rmin[i]; revt[i]=rtok[i]; revc[i]=rcalls[i] }
+    printf "\nReviews: %d in %d sessions; per review (each counted at its session average) median %.1f active min, %s tokens, %d tool calls.\n", rv, rs, med(revm,rn), k(med(revt,rn)), med(revc,rn) }
+  # trend: the 7 days up to the newest row against the 7 before
+  cmd="date -j -f %Y-%m-%d " last " +%s 2>/dev/null || date -d " last " +%s"; cmd | getline lastsec; close(cmd)
+  for(i=1;i<=n;i++){ c="date -j -f %Y-%m-%d " day[i] " +%s 2>/dev/null || date -d " day[i] " +%s"; c | getline s; close(c); age=(lastsec-s)/86400
+    if(age<7){ a1++; t1+=tot[i] } else if(age<14){ a2++; t2+=tot[i] } }
+  if(a1 && a2) printf "\nTrend: last 7 days %d sessions at %s tokens each; the 7 before %d at %s (%+.0f%%).\n", a1, k(t1/a1), a2, k(t2/a2), 100*((t1/a1)/(t2/a2)-1)
+  print "\nToolkit files read most (prune what is read often but never helps; see the findings ledger):"
+  for(f in fr) printf "%d %s\n", fr[f], f | "sort -rn | head -n 10 | sed \"s/^/- /\""
+  close("sort -rn | head -n 10 | sed \"s/^/- /\"")
+}' "$sl"

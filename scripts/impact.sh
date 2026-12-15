@@ -15,7 +15,9 @@
 #
 # It is a text search (word-boundary), not a compiler: a language-server or IDE reference tool
 # is exact, so prefer it if the session has one and say which method was used in "Checks run".
-# Swift gets enclosing-declaration detection; other languages get declaration lines only.
+# Swift gets enclosing-declaration detection; other languages get the nearest declaration above
+# each changed line (def/function/func/fn/fun/class/...), so a body-only change still names a symbol.
+# With <head>, consumers are searched at that revision, not in the working tree.
 # In the diff modes it also lists functions whose last caller the change removed (dead code).
 # Environment: IMPACT_MAX_SYMBOLS (default 25), IMPACT_MAX_FILES (files listed per symbol, 6).
 # Bash 3.2 / BSD safe. Read-only.
@@ -32,6 +34,12 @@ TESTP='(^|/)(tests?|__tests__|spec|specs)/|[._-]tests?\.[A-Za-z]+$|[._-]spec\.[A
 NOISE="${IMPACT_NOISE_FILES:-25}"
 STOP=' body init deinit viewDidLoad viewWillAppear viewDidAppear viewWillDisappear viewDidDisappear description hash id name title type value count items data text state view index result error key keys values self '
 
+# Search the head revision in diff mode (so a PR head that is not checked out is what gets
+# searched), else the working tree. Output is always path:line:text.
+gg() {
+  if [ -n "${SRC:-}" ]; then git grep "$@" "$SRC" 2>/dev/null | awk -v p="$SRC:" 'index($0, p) == 1 { print substr($0, length(p) + 1); next } { print }'
+  else git grep "$@" 2>/dev/null; fi
+}
 : > "$TD/syms"        # lines: name<TAB>kind (changed|removed|planned)
 : > "$TD/changedfiles"
 : > "$TD/called"        # names called on removed lines (for the orphan check)
@@ -117,6 +125,17 @@ else
         ' "$TD/nums" "$TD/src" 2>/dev/null >> "$TD/syms"
         ;;
       *)
+        # Body-only changes: the nearest declaration above each changed new-side line.
+        awk '/^@@/{ s=$0; sub(/^@@ -[0-9,]+ \+/,"",s); sub(/ @@.*/,"",s); n=split(s,a,","); st=a[1]+0; ct=(n>1)?a[2]+0:1;
+                    if(ct>0){for(i=0;i<ct;i++) print st+i} }' "$TD/d" > "$TD/nums"
+        if [ -n "$SRC" ]; then git show "$SRC:$f" > "$TD/src" 2>/dev/null || : > "$TD/src"; else cp "$f" "$TD/src" 2>/dev/null || : > "$TD/src"; fi
+        if [ -s "$TD/nums" ] && [ -s "$TD/src" ]; then
+          awk 'NR==FNR { want[$1]=1; next }
+            { t=$0; sub(/^[ \t]+/,"",t)
+              if (match(t, /^((export|public|private|protected|internal|static|async|override|suspend|abstract|default|pub|final|open|inline)[ \t]+)*(def|function|func|fn|fun|class|interface|trait|struct)[ \t]+(\([^)]*\)[ \t]*)?[A-Za-z_][A-Za-z0-9_]*/)) {
+                d=substr(t, RSTART, RLENGTH); sub(/.*[ \t)]/, "", d); cur=d }
+              if ((FNR in want) && cur != "") print cur "\tchanged" }' "$TD/nums" "$TD/src" | sort -u >> "$TD/syms"
+        fi
         grep -E '^\+[^+]' "$TD/d" | grep -Eo "$DECL_RE" | sed -E 's/.*(func|var|let|class|struct|enum|protocol|actor|typealias|def|fn|function|interface|trait|val|fun)[[:space:]]+//' \
           | while IFS= read -r n; do printf '%s\tchanged\n' "$n"; done >> "$TD/syms"
         ;;
@@ -142,9 +161,9 @@ if [ "$MODE" != "planned symbols" ] && [ -s "$TD/called" ]; then
     [ "${#c}" -ge 4 ] || continue
     case "$STOP" in *" $c "*) continue ;; esac
     [ "$seen" -lt "$MAXSYM" ] || break
-    decl="$(git grep -nIE "(func|def|fn|function|fun)[[:space:]]+$c([^A-Za-z0-9_]|$)" 2>/dev/null | grep -Ev "$VENDOR" | grep -Ev "$TESTP" | head -n 1 | cut -d: -f1,2)"
+    decl="$(gg -nIE "(func|def|fn|function|fun)[[:space:]]+$c([^A-Za-z0-9_]|$)" | grep -Ev "$VENDOR" | grep -Ev "$TESTP" | head -n 1 | cut -d: -f1,2)"
     [ -n "$decl" ] || continue
-    git grep -nIw -- "$c" 2>/dev/null | grep -Ev "$VENDOR" \
+    gg -nIw -- "$c" | grep -Ev "$VENDOR" \
       | grep -Ev "(func|def|fn|function|fun)[[:space:]]+$c([^A-Za-z0-9_]|$)" > "$TD/ouses" || true
     if [ ! -s "$TD/ouses" ]; then printf '%s\t%s\tnone\n' "$c" "$decl" >> "$TD/orph"; seen=$((seen+1))
     elif ! cut -d: -f1 "$TD/ouses" | grep -Eiv "$TESTP" | grep -q .; then printf '%s\t%s\ttests\n' "$c" "$decl" >> "$TD/orph"; seen=$((seen+1)); fi
@@ -173,22 +192,22 @@ fi
 : > "$TD/areas_all"; flagged=0; shown=0; noisy=""
 while IFS="$(printf '\t')" read -r n k; do
   [ "$shown" -ge "$MAXSYM" ] && break; shown=$((shown+1))
-  git grep -nIw -- "$n" 2>/dev/null | grep -Ev "$VENDOR" > "$TD/hits" || true
+  gg -nIw -- "$n" | grep -Ev "$VENDOR" > "$TD/hits" || true
   # drop the declaration lines themselves
   grep -Ev "(func|var|let|class|struct|enum|protocol|actor|typealias|def|fn|function|interface|trait|val|fun|case)[[:space:]]+$n([^A-Za-z0-9_]|$)" "$TD/hits" > "$TD/uses" || true
   cut -d: -f1 "$TD/uses" | sort -u > "$TD/files"
   grep -Ei "$TESTP" "$TD/files" > "$TD/tfiles" || true
   grep -Eiv "$TESTP" "$TD/files" > "$TD/pfiles" || true
   if [ -s "$TD/changedfiles" ]; then
-    grep -vxFf "$TD/changedfiles" "$TD/pfiles" > "$TD/pout" 2>/dev/null || cp "$TD/pfiles" "$TD/pout"
-    grep -vxFf "$TD/changedfiles" "$TD/tfiles" > "$TD/tout" 2>/dev/null || cp "$TD/tfiles" "$TD/tout"
+    grep -vxFf "$TD/changedfiles" "$TD/pfiles" > "$TD/pout" 2>/dev/null || [ "$?" -eq 1 ] || cp "$TD/pfiles" "$TD/pout"   # 1 = all inside the change
+    grep -vxFf "$TD/changedfiles" "$TD/tfiles" > "$TD/tout" 2>/dev/null || [ "$?" -eq 1 ] || cp "$TD/tfiles" "$TD/tout"   # 1 = all inside the change
   else cp "$TD/pfiles" "$TD/pout"; cp "$TD/tfiles" "$TD/tout"; fi
   np="$(wc -l < "$TD/pfiles" | tr -d ' ')"; npo="$(wc -l < "$TD/pout" | tr -d ' ')"
   nt="$(wc -l < "$TD/tfiles" | tr -d ' ')"; nto="$(wc -l < "$TD/tout" | tr -d ' ')"
   # Overloaded or dictionary-like names (advance, lookup, centre) match unrelated code. When the
   # name is declared in several production files, or matches more than NOISE files, say so and do
   # not present the hits as consumers; the person narrows it with --symbols or xref.sh.
-  ndecl="$(git grep -nIE "(func|var|let|def|fn|function|fun|val)[[:space:]]+$n([^A-Za-z0-9_]|$)" 2>/dev/null | grep -Ev "$VENDOR" | cut -d: -f1 | grep -Eiv "$TESTP" | sort -u | wc -l | tr -d ' ')"
+  ndecl="$(gg -nIE "(func|var|let|def|fn|function|fun|val)[[:space:]]+$n([^A-Za-z0-9_]|$)" | grep -Ev "$VENDOR" | cut -d: -f1 | grep -Eiv "$TESTP" | sort -u | wc -l | tr -d ' ')"
   if [ "$np" -gt "$NOISE" ] || [ "$ndecl" -gt 3 ]; then
     echo "-- $n [$k]: NOISY - $np production files match, declared in $ndecl files; too generic to list consumers by text. Check the real callers with scripts/xref.sh or a type-qualified search; not counted below."
     noisy="$noisy $n"; continue

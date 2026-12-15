@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: SaiPrasanthAmuluru/Forge-guide
-          ref: v0.1.1         # release tag, so later toolkit changes cannot alter reviews (main tracks latest)
+          ref: v0.1.4         # release tag, so later toolkit changes cannot alter reviews (main tracks latest)
           path: .forge-toolkit
           persist-credentials: false
       - name: Install the agent (optional)
@@ -37,7 +37,7 @@ jobs:
           .forge-toolkit/scripts/ci-review.sh \
             --base "${{ github.event.pull_request.base.sha }}" \
             --head "${{ github.event.pull_request.head.sha }}" \
-            --pr "${{ github.event.pull_request.number }}" --host github
+            --pr "${{ github.event.pull_request.number }}" --host github --isolate
         env:
           GH_TOKEN: ${{ github.token }}
           FORGE_AGENT_CMD: ${{ secrets.FORGE_AGENT_CMD }}

@@ -7,10 +7,11 @@ Bitbucket) use `adapters/ci/` instead; this folder is the vendor-action alternat
   executable bits, runs `scripts/neutrality-check.sh`, and rejects long dashes. No secrets, so it
   also runs on fork PRs.
 - `.github/workflows/pr-review.yml` (in this repo): a reusable workflow other repositories call.
-  It posts one inline comment per finding and, on later pushes, replies to its own earlier
-  threads. The agent gets no general GitHub write access: a step without a model fetches existing
-  threads, and the agent may call `gh api` only on that pull request's comment endpoints. How it
-  posts is in `posting-rules.md`. Call it from a repository with:
+  It posts one inline comment per finding and, on later pushes, lists what happened to its
+  earlier threads in the summary. The model gets read-only tools and no GitHub access; steps
+  without a model fetch the threads before it, then check the verdict with `verdict-check.sh` and
+  post with `review-post.sh` using the workflow token. How it posts is in `posting-rules.md`.
+  Call it from a repository with:
 
   ```yaml
   on:
@@ -22,7 +23,7 @@ Bitbucket) use `adapters/ci/` instead; this folder is the vendor-action alternat
         contents: read
         pull-requests: write
         id-token: write
-      uses: SaiPrasanthAmuluru/Forge-guide/.github/workflows/pr-review.yml@v0.1.3
+      uses: SaiPrasanthAmuluru/Forge-guide/.github/workflows/pr-review.yml@v0.1.4
       secrets:
         CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
   ```

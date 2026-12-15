@@ -8,11 +8,12 @@ criterion from `spec.md` explicitly - "it compiles" and "it runs" are not verifi
 
 ## Final check and independent pass (required - scripts/verify-spec.sh fails without both)
 
-- [ ] `scripts/final-check.sh --local` (spelling, whitespace, leftover debug code on added lines) -
-  final-check: <clean | findings fixed> (not "NOT RUN")
-- [ ] Independent pass run by `forge-reviewer` or a human, not the context that wrote the change -
+- [ ] `scripts/final-check.sh --local` (spelling, whitespace, leftover debug code on added lines) is
+  clean - verify-spec.sh runs it again itself, so what is typed here is not trusted
+- [ ] Independent pass run by `forge-reviewer` or a human, not the context that wrote the change, its
+  output saved as `review.md` in this folder (or named in a `review:` field) -
   verdict: <Approve | No blocking findings>, written only after every CRITICAL, HIGH and un-waived
-  MEDIUM was fixed and the reviewer run again - or the skip written as shown in AGENTS.md step 4 when Mode is fast
+  MEDIUM was fixed and the reviewer run again. When the effective Mode is fast, `skipped: fast` instead
 
 ## Tests and CI gates (before pushing)
 

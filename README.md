@@ -154,9 +154,12 @@ recall on known issues, false positives).
 
 ```text
 Forge-guide/
-├── AGENTS.md                 # the single entry point for any agent
+├── AGENTS.md                 # always loaded (~700 tokens): four rules, hard limits, lite/full/review path
 ├── CLAUDE.md                 # imports AGENTS.md + a few Claude Code notes
+├── CONTRIBUTING.md           # lint gate and the release checklist (tag first, then bump pins)
 ├── memory/
+│   ├── workflow.md           # full path only: load order, spec gate, map -> flow -> code, review, handoff
+│   ├── maintenance.md        # only when changing the toolkit itself
 │   ├── constitution.md       # tiered, dated, non-negotiable-vs-suggested rules
 │   ├── quality-gate.md       # CORE rulebook (~2K tokens): severity, gate, modes, mandatory checks
 │   └── quality-gate-detail.md # rationale + incidents; read one section on demand, never at start
@@ -169,7 +172,8 @@ Forge-guide/
 │   ├── flow-brief.md         # generation: map the existing flow, one batched question round, stop-and-ask triggers
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
 ├── review/
-│   ├── review-prompt.md      # single-pass review harness, references quality-gate + playbooks
+│   ├── review-prompt.md      # the review rubric (~2K tokens): flow, checks, severities, gate, output
+│   ├── detail/               # one file per situational case (re-review, threads, local, full template), read only when it applies
 │   └── regressions.md        # past review misses as replayable cases; replayed only when the rubric changes
 ├── evals/
 │   ├── README.md             # A/B protocol: tokens per task, recall, false positives (measure, do not estimate)
@@ -202,22 +206,37 @@ Forge-guide/
 │   ├── ledger-append.sh      # one-command token-ledger row (per task)
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
-│   ├── report-metrics.sh     # reads the three ledgers: tokens by type/phase, escapes, precision, playbook hits
-│   ├── playbook.sh           # index / show <ID> / find <kw> - read playbook entries, not the file
+│   ├── report-metrics.sh     # reads the ledgers: tokens by type/phase, escapes, precision, playbook hits, sessions
+│   ├── session-ledger.sh     # one row per agent session (written by a session-end hook); refreshes logs/metrics.md
+│   ├── playbook.sh           # index / show <ID> / find <kw> / suggest "<task>" - read entries, not the file
+│   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only
 │   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
+│   ├── pr-since-review.sh    # since Forge's last review of a PR: head, rebased?, files changed, its open threads
 │   ├── review-poll.sh        # on a schedule: review new open PRs on this machine, save the reviews (no posting unless --post)
+│   ├── review-post-ado.sh    # post a review on an Azure DevOps PR: threads on changed lines, one summary thread, never votes
+│   ├── review-split.sh       # opt-in for very large PRs: shards by module, merges the shards' findings to the worst verdict
+│   ├── work-item-links.sh    # sorts a ticket's links into PRD / design / tech spec / other; unreadable ones become questions
+│   ├── openapi-op.sh         # one OpenAPI operation with its schema refs expanded, never the whole document
+│   ├── tasks-check.sh        # tasks.md: files, dependencies (no cycles), done-checks; lists what is ready
+│   ├── token-budget.sh       # tokens each load path costs (context/load-profiles.txt); lint fails over budget
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
-│   ├── verdict-check.sh      # fails when a review verdict is softer than its findings (gate arithmetic)
+│   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
+│   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites
 │   ├── drift-check.sh
-│   ├── verify-spec.sh        # fails until criteria, final-check and an independent verdict are recorded
+│   ├── verify-spec.sh        # fails until criteria pass; re-runs final-check and verdict-check itself, writes a stamp
 │   ├── final-check.sh        # typos, whitespace, debug leftovers on the lines a change adds (before handoff)
-│   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, size budget
+│   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, pins, size budget
+│   ├── check-pins.sh         # every release pin names a tag that exists on the remote
+│   ├── git-safe.sh           # read-only git for agent allowlists: refuses options that write files or run commands
+│   ├── scrub-agent-config.sh # CI/worktree only: drop a PR's CLAUDE.md, AGENTS.md, .claude/, .mcp.json before review
 │   ├── check-context-freshness.sh  # cheap staleness check for base-snapshot.md
 │   └── refresh-context.sh          # shows what changed since the last snapshot
 └── adapters/                 # optional, tool-specific wiring; the rules never depend on it
     ├── generic/prompts.md    # paste-ready prompts: review a PR, review local changes, generate, report
     ├── ci/                   # PR review in CI on GitHub, Azure DevOps, GitLab, Bitbucket (any agent)
+    ├── cursor/               # a project rule that points that editor at AGENTS.md (forge-allow)
+    ├── azure-devops/         # posting rules for review-post-ado.sh (computed summary status, never votes)
     ├── github-actions/       # alternative GitHub template that uses a vendor action
     └── claude-code/          # reviewer subagent, PR-blocking hook and skill wrappers for Claude Code
 ```

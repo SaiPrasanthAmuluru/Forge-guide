@@ -5,19 +5,21 @@
 # search: if a language-server or IDE reference tool is available in the session, prefer its
 # exact answer and say which method was used in the review's "Checks run" line.
 #
-# Usage: xref.sh <symbol> [--files] [--max N] [--also <other-spelling>]...
+# Usage: xref.sh <symbol> [--files] [--max N] [--also <other-spelling>]... [--rev <revision>]
 #   --files   paths with counts only (no snippets)
 #   --max N   snippet lines per group (default 12)
 #   --also S  extra spelling to search too (selector string, notification name, protocol name)
+#   --rev R   search that revision (e.g. a PR head that is not checked out) instead of the working tree
 # Bash 3.2 / BSD safe. Read-only.
 set -u
 [ "$#" -ge 1 ] || { echo "usage: $0 <symbol> [--files] [--max N] [--also S]..." >&2; exit 1; }
 SYM="$1"; shift
-FILES_ONLY=0; MAX=12; ALSO=""
+FILES_ONLY=0; MAX=12; ALSO=""; REV=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --files) FILES_ONLY=1 ;;
     --max) shift; MAX="${1:-12}" ;;
+    --rev) shift; REV="${1:-}" ;;
     --also) shift; ALSO="$ALSO
 ${1:-}" ;;
   esac
@@ -31,7 +33,10 @@ TESTP='(^|/)(tests?|__tests__|spec|specs)/|[._-]tests?\.[A-Za-z]+$|[._-]spec\.[A
 DEFP="(func|class|struct|enum|protocol|extension|typealias|var|let|val|def|function|const|interface|type|fn|trait|object|actor)[[:space:]]+${SYM}([^A-Za-z0-9_]|$)"
 
 search() { # $1 = pattern, $2 = fixed(0/1)
-  if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  if [ -n "$REV" ]; then
+    if [ "$2" = "1" ]; then git grep -nI -F -- "$1" "$REV"; else git grep -nI -w -- "$1" "$REV"; fi 2>/dev/null \
+      | awk -v p="$REV:" 'index($0, p) == 1 { print substr($0, length(p) + 1); next } { print }'
+  elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     if [ "$2" = "1" ]; then git grep -nI -F -- "$1" 2>/dev/null; else git grep -nI -w -- "$1" 2>/dev/null; fi
   else
     if [ "$2" = "1" ]; then grep -rnIF -- "$1" . 2>/dev/null; else grep -rnIw -- "$1" . 2>/dev/null; fi

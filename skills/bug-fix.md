@@ -26,6 +26,9 @@ involved and who owns it. Write down what *should* happen at the failing point; 
 spec or ticket doesn't say, that is the first question - fixing toward a guessed
 "correct" behavior is how a fix lands on the wrong thing.
 
+Reproduce first: where the area has tests, write a test that fails on the bug before changing
+code, then make it pass; with no test harness, write the repro steps and say so.
+
 Evidence before cause: for async, notification or rendering behavior, ask for the log or
 HTML/state dump before proposing a fix; a traced call path is a hypothesis.
 Evidence-to-fix check: before calling a change a fix for an observed failure, name the evidence

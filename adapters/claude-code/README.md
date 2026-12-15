@@ -18,6 +18,22 @@ Optional files. Everything else in the toolkit works without them.
 - `settings.json` - registers `scripts/pr-gate.sh` as a PreToolUse hook that stops the agent from
   opening a pull request by itself (the developer decides). Merge its `hooks` block into
   `~/.claude/settings.json`, then check `/hooks`. `FORGE_ALLOW_PR=on` lets one session through.
+  The same block registers four hooks from `hooks/` (they need `FORGE_HOME` set):
+  - `command-gate.sh` (PreToolUse): `git commit`, `git push` and `xcodebuild` always ask for your
+    approval, even under an allow rule. `FORGE_GATED_COMMANDS` replaces the list (an extended
+    regex); `FORGE_GATE=off` turns it and the PR gate off.
+  - `session-start.sh` (SessionStart, after compaction or resume): a short reminder of the
+    workflow and of `session-state.md`, since the rules may have been summarised away.
+  - `stop-final-check.sh` (Stop): the agent cannot finish while uncommitted changes have not
+    passed `final-check.sh --local` in their current state (a clean run leaves a stamp in the git
+    directory). It blocks once per turn; `FORGE_STOP_GATE=off` turns it off.
+  - `session-end.sh` (SessionEnd, and SessionStart on startup as a catch-up for sessions left
+    open): writes one row per session to `<state>/logs/session-ledger.md` (tokens with cache
+    reads apart, active and wall minutes, tool calls, subagents, each forge-reviewer run's time,
+    tokens and calls, the path taken and the toolkit files read) and rewrites
+    `<state>/logs/metrics.md`, so the report is always current with no command to run. It reads
+    only the local transcript and sends nothing anywhere; `FORGE_SESSION_LOG=off` turns it off.
+    Backfill earlier sessions with `hooks/session-end.sh ~/.claude/projects/<project>/*.jsonl`.
 
 - `skills/forge-*/SKILL.md` - one thin wrapper per workflow file in `skills/` (new feature, bug fix,
   refactor, API integration, spec builder, build context, session report), so Claude Code can
@@ -72,7 +88,7 @@ nothing is added to the repos. It only runs while the Mac is awake and you are l
    toolkit path):
 
    ```bash
-   claude -p --model sonnet --max-turns 40 --allowedTools "Read Grep Glob Bash(git diff:*) Bash(git log:*) Bash(git show:*) Bash(git grep:*) Bash(git rev-parse:*) Bash(git merge-base:*) Bash(git fetch:*) Bash(<TOOLKIT>/scripts/review-prep.sh:*) Bash(<TOOLKIT>/scripts/pr-range.sh:*) Bash(<TOOLKIT>/scripts/playbook.sh:*)"
+   claude -p --model sonnet --max-turns 40 --allowedTools "Read Grep Glob Bash(<TOOLKIT>/scripts/git-safe.sh:*) Bash(<TOOLKIT>/scripts/review-prep.sh:*) Bash(<TOOLKIT>/scripts/pr-range.sh:*) Bash(<TOOLKIT>/scripts/playbook.sh:*)"
    ```
 
 3. Try it by hand first: `<TOOLKIT>/scripts/review-poll.sh --dry-run`, then without `--dry-run`.

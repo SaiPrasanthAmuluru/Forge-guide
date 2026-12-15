@@ -3,7 +3,7 @@
 Rationale, real incidents and full wording behind the rules in `memory/quality-gate.md`.
 **Do not read this file at the start of a task.** The core file is the operating rulebook;
 come here only when applying one specific check in depth, or when deciding whether a rule
-still earns its place (see AGENTS.md "Maintenance"). Severity scale, confidence, gate
+still earns its place (see `memory/maintenance.md`). Severity scale, confidence, gate
 table and check-depth modes live only in the core file - not duplicated here, so they
 cannot drift.
 
@@ -96,9 +96,11 @@ A MEDIUM finding may be waived, but never silently. Suppression requires:
 
 1. An inline marker at the site, with a rule ID and a reason:
    `// forge-guide-ignore: <RULE-ID> reason: <short justification, e.g. ticket/context>`
-2. An entry appended to `logs/suppressions.md` (rule ID, file:line, reason, date) - an audit
-   trail, not a bypass. Anyone reading the repo later can see what was waived and why, and
-   re-evaluate it once the reason no longer applies.
+2. An entry from `scripts/waive.sh add --file <path> --title <finding title> --reason <why>
+   [--expires YYYY-MM-DD]`, which appends to `logs/suppressions.md` (`.forge/logs/` in a project)
+   and prints an id. The review writes `waiver: W-xxx` on the finding. An audit trail, not a
+   bypass: `verdict-check.sh` counts the waiver only when the id, file and title match and it
+   has not expired, so a waiver cannot be invented in the review text or outlive its reason.
 
 CRITICAL and HIGH findings cannot be suppressed this way - they must be fixed, or the
 task/spec is not marked done.

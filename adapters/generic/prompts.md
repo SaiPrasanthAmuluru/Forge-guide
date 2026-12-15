@@ -12,7 +12,7 @@ Start the agent in the project you are working on, not in the toolkit folder. Op
 > Use `<TOOLKIT>/review/review-prompt.md` as the review rubric. Base `<sha>`, head `<sha>`.
 > Mode: standard. PR description: ...
 > Read-only: do not edit, stage or commit anything, and do not ask for permission to read.
-> Run `<TOOLKIT>/scripts/review-prep.sh <PR number or URL>` once instead of the scripts one by one.
+> Run `<TOOLKIT>/scripts/review-prep.sh <PR number or URL> --diff` once instead of the scripts one by one.
 
 ## Review local changes before committing
 

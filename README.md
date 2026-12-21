@@ -172,6 +172,7 @@ Forge-guide/
 │   ├── base-snapshot.md      # the codebase map: read in full first, every generation task (project-specific)
 │   ├── flow-brief.md         # generation: map the existing flow, one batched question round, stop-and-ask triggers
 │   ├── report-vocab.txt     # the fixed labels a session report may use
+│   ├── search-excludes.txt  # folders the code searches leave out (dependencies, build output), in one place
 │   ├── deny.example.txt     # format of a personal deny list (employer, colleague, module names); the real one stays out of the repo
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
 ├── review/

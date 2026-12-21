@@ -59,6 +59,27 @@ jobs:
           "$G" diff --text --name-only | grep -qx f
           "$G" grep -c a | grep -qx 'f:1'
 
+      - name: Code searches share one exclude list, say what they left out, and cap long output
+        run: |
+          set -e
+          T="$GITHUB_WORKSPACE/scripts"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          mkdir -p app vendor/x Packages/core "odd dir/build" Kit.xcframework; for f in app/a.txt app/b.txt vendor/x/v.txt Packages/core/p.txt "odd dir/build/o.txt" Kit.xcframework/k.txt; do echo 'use compute_total here' > "$f"; done
+          echo 'path is vendor/x compute_total' >> app/b.txt; git add .; git commit -qm b
+          "$T/git-safe.sh" grep -n compute_total > o 2> e; [ "$(wc -l < o)" -eq 3 ] && ! grep -q '^vendor\|^Pack\|^odd\|^Kit' o && grep -q '4 more file(s)' e || { cat o e; exit 1; }
+          [ "$("$T/git-safe.sh" grep -l compute_total HEAD 2>/dev/null | wc -l)" -eq 2 ]            # with a revision
+          [ "$("$T/git-safe.sh" grep -l compute_total HEAD app/a.txt 2>/dev/null)" = HEAD:app/a.txt ]  # and a path without --
+          [ "$("$T/git-safe.sh" grep -l -e compute_total -- vendor)" = vendor/x/v.txt ]             # asked for by name
+          [ "$(cd app && "$T/git-safe.sh" grep -l compute_total 2>/dev/null | wc -l)" -eq 2 ]
+          [ "$("$T/git-safe.sh" grep --full -l compute_total | wc -l)" -eq 6 ]
+          if "$T/git-safe.sh" grep nothing_like_it 2>/dev/null; then echo "lost the exit code"; exit 1; fi
+          "$T/impact.sh" --symbols compute_total > o; grep -q 'production 2 files' o && grep -q 'also named in 4 file(s) in excluded' o || { cat o; exit 1; }
+          "$T/xref.sh" compute_total > o; grep -q 'production uses: 3 lines in 2 files' o && grep -q 'also named in 4 file' o || { cat o; exit 1; }  # a folder named in the text of a line does not hide it
+          # a project takes a folder back
+          mkdir .forge; echo '!Packages' > .forge/search-excludes.txt; [ "$("$T/git-safe.sh" grep -l compute_total 2>/dev/null | wc -l)" -eq 3 ]
+          echo x >> vendor/x/v.txt; echo 'def other(): pass' > app/c.txt; "$T/impact.sh" HEAD > o; grep -q '1 changed file(s) are in excluded' o || { cat o; exit 1; }
+          i=0; while [ $i -lt 300 ]; do echo "many $i"; i=$((i+1)); done > app/many.txt; git add app; "$T/git-safe.sh" grep -n many > o
+          head -1 o | grep -q '300 lines' && grep -q 'app/many.txt:300' o && [ "$(wc -l < o)" -lt 90 ] || { head -5 o; exit 1; }
+
       - name: Review workflow gives the model no GitHub access
         run: |
           set -e

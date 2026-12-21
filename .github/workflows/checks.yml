@@ -835,6 +835,23 @@ jobs:
           rm .forge/logs/.review/files-read; hook Bash '{"command":"ls"}'; want 1; "$R/scripts/review-prep.sh" main..feat --diff > /dev/null; want 0   # diffs printed by prep count
           rm .forge/logs/.review/files-read; FORGE_TOOL_LOG=off hook Read '{"file_path":"x"}'; [ ! -e .forge/logs/.review/files-read ]; echo '{bad' | "$H"
 
+      - name: A doubt written down in a review must be settled in it
+        run: |
+          set -e
+          V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"; D="$GITHUB_WORKSPACE/scripts/doubt.sh"; P="$GITHUB_WORKSPACE/scripts/review-prep.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; echo a > r.txt; git add .; git commit -qm b
+          git checkout -qb feat; echo b > r.txt; git commit -qam h
+          if "$D" add x 2>/dev/null; then echo "added without a review"; exit 1; fi
+          "$P" main..feat > /dev/null; [ "$("$D" add 'r.txt:1 - looks inverted')" = D-01 ]; [ "$("$D" add 'r.txt:2 - no test')" = D-02 ]; "$P" main..feat > /dev/null
+          rv() { printf 'Reviewed: main..feat | Pass: independent | Mode: fast | Coverage: full\n\n%b\n\nVerdict: Approve with comments\n' "$1" > r.md; }
+          want() { set +e; "$V" r.md > out.txt 2>&1; r=$?; set -e; [ "$r" = "$1" ] || { echo "want $1 got $r"; cat r.md out.txt; exit 1; }; }
+          rv 'No findings.'; want 1; grep -q 'D-01 r.txt:1 - looks inverted' out.txt && grep -q 'D-02' out.txt
+          rv '[LOW] r.txt:1 - inverted -> flip (D-01)'; want 1; if grep -q 'D-01 ' out.txt; then echo "a finding did not settle it"; exit 1; fi
+          rv '[LOW] r.txt:1 - inverted -> flip (D-01)\n\n**To verify**\n\n- D-02 r.txt:2'; want 0
+          rv 'D-01 dismissed: covered by the caller\nD-02 dismissed: no'; want 1; grep -q 'D-02 r' out.txt
+          rv 'D-01 dismissed: covered by the caller\nD-02 dismissed: the test exists in b'; want 0
+          rv 'I looked at D-01 and D-02.'; want 1; rv '**To verify**\n\n- D-011 and D-02'; want 1
+
       - name: review-prep skips drafts and restricted targets and flags self review
         run: |
           set -e

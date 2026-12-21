@@ -16,6 +16,7 @@
       "Bash(<TOOLKIT>/scripts/local-changes.sh:*)",
       "Bash(<TOOLKIT>/scripts/playbook.sh:*)",
       "Bash(<TOOLKIT>/scripts/verdict-check.sh:*)",
+      "Bash(<TOOLKIT>/scripts/doubt.sh:*)",
       "Bash(<TOOLKIT>/scripts/pr-threads.sh:*)"
     ],
     "additionalDirectories": [

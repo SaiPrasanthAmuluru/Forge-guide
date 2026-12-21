@@ -91,7 +91,7 @@ nothing is added to the repos. It only runs while the Mac is awake and you are l
    toolkit path):
 
    ```bash
-   claude -p --model sonnet --max-turns 40 --allowedTools "Read Grep Glob Bash(<TOOLKIT>/scripts/git-safe.sh:*) Bash(<TOOLKIT>/scripts/review-prep.sh:*) Bash(<TOOLKIT>/scripts/pr-range.sh:*) Bash(<TOOLKIT>/scripts/playbook.sh:*)"
+   claude -p --model sonnet --max-turns 40 --allowedTools "Read Grep Glob Bash(<TOOLKIT>/scripts/git-safe.sh:*) Bash(<TOOLKIT>/scripts/review-prep.sh:*) Bash(<TOOLKIT>/scripts/pr-range.sh:*) Bash(<TOOLKIT>/scripts/playbook.sh:*) Bash(<TOOLKIT>/scripts/doubt.sh:*)"
    ```
 
 3. Try it by hand first: `<TOOLKIT>/scripts/review-poll.sh --dry-run`, then without `--dry-run`.

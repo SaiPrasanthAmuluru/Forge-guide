@@ -226,6 +226,7 @@ Forge-guide/
 │   ├── token-budget.sh       # tokens each load path costs (context/load-profiles.txt); lint fails over budget
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
 │   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
+│   ├── doubt.sh              # write a review doubt down; verdict-check fails until each is a finding, to verify or dismissed
 │   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites
 │   ├── drift-check.sh
 │   ├── verify-spec.sh        # fails until criteria pass; re-runs final-check and verdict-check itself, writes a stamp

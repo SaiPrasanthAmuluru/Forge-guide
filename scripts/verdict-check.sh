@@ -14,7 +14,8 @@
 # The stamp review-prep.sh wrote for the header's range (_review_state.sh) says which files are
 # HIGH. A pass without one fails, and so does a review whose "HIGH read: N/N" count, or a file named
 # after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp. Fewer HIGH files read than listed
-# or shown by the files-read log makes the review partial: the header says so, and it cannot pass the change.
+# or shown by the files-read log makes the review partial: the header says so, and it
+# cannot pass the change. Every doubt written down with doubt.sh must be settled in the review.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -28,7 +29,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 f=""; highn=""; json=""; supp=""
-[ $# -gt 0 ] || { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --high) highn="${2:-}"; shift 2 ;;
@@ -210,6 +211,25 @@ if [ -n "$hr" ]; then
   if [ -n "$highn" ] && [ "$hy" != "$highn" ]; then echo "MISMATCH: the review counts $hy HIGH files, the triage listed $highn."; exit 1; fi
 elif [ -n "$highn" ] && [ "$highn" -gt 0 ]; then
   echo "MISMATCH: the triage listed $highn HIGH-risk file(s) but the review has no \"HIGH read: N/$highn\" statement."; exit 1
+fi
+# 6. Doubts written down with doubt.sh.
+if [ -n "$rdir" ] && [ -s "$rdir/doubts.md" ]; then
+  open_d="$(cut -f1 "$rdir/doubts.md" | while IFS= read -r id; do
+    awk -v id="$id" '
+      function words(s) { return split(s, w_, /[ \t]+/) }
+      /^#+ / { sec = (tolower($0) ~ /to verify/) ? "verify" : "" }
+      /^[ \t]*\*\*/ && !/\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ { sec = (tolower($0) ~ /^[ \t]*\*\*to verify/) ? "verify" : "" }
+      /\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ { find = 1 } /^[ \t]*$/ { find = 0 }
+      { p = index($0, id); if (!p || substr($0, p + length(id), 1) ~ /[0-9]/) next
+        rest = substr($0, p + length(id))
+        if (match(tolower(rest), /^[ \t*]*dismissed:[ \t*]*/)) { r = substr(rest, RLENGTH + 1); sub(/[ \t]+$/, "", r); if (words(r) >= 3) ok = 1 }
+        else if (find || sec == "verify") ok = 1 }
+      END { exit !ok }' "$TD/r" || printf '%s\n' "$id"
+  done)"
+  if [ -n "$open_d" ]; then
+    echo "MISMATCH: doubts written down in this review but not settled (make each a finding, a \"To verify\" entry, or \"<id> dismissed: <reason>\"):"
+    printf '%s\n' "$open_d" | while IFS= read -r id; do grep "^$id	" "$rdir/doubts.md" | tr '\t' ' ' | sed 's/^/  /'; done; exit 1
+  fi
 fi
 echo "ok: the verdict is not softer than the findings."
 exit 0

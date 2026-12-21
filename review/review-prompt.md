@@ -43,8 +43,9 @@ as a step is answered, batch every read.
    playbook entries with `scripts/playbook.sh show <ID>`; never read a playbook whole. Not
    confirmable within budget: report at Confidence: Low as untraced, never drop silently.
 3. **Write findings** from steps 1-2 only; no re-read-everything pass. Report each CRITICAL,
-   HIGH or MEDIUM as soon as it is confirmed. Never dismiss a doubt silently: verify it or list
-   it under **To verify** with file:line.
+   HIGH or MEDIUM as soon as it is confirmed. Write each doubt down when it comes
+   up (`scripts/doubt.sh add "<file:line - doubt>"`); its id ends in a finding, under **To
+   verify**, or as `D-01 dismissed: <reason>`.
 
 Every call has a purpose: paths and line numbers back, not contents; never re-read unchanged
 context; filter output by keyword; no linter runs to confirm lint-catchable issues. If a call

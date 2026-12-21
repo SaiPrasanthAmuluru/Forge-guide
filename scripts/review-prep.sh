@@ -30,7 +30,7 @@ now() { date +%s; }
 # Review cost is mostly reading. Cap the lines read in full; HIGH-risk files are always kept and the
 # rest are named under NOT REACHED. FORGE_READ_BUDGET=0 removes the cap.
 BUDGET="${FORGE_READ_BUDGET:-1500}"
-# The impact scan found nothing in 15 PRs of real use (generic names), so it is off by default.
+# The impact scan rarely finds anything a review needs (generic names match too much), so it is off by default.
 # FORGE_IMPACT=1 turns it on; impact.sh --symbols <names> stays available for a declaration you changed.
 IMPACT="${FORGE_IMPACT:-0}"
 

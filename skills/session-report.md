@@ -174,8 +174,7 @@ Some sessions don't fit the structure above at all - a string of independent one
 a-time compile fixes pasted in by the person after a local build, a merge-conflict
 resolution, an environment/runtime diagnosis with no ticket behind it. Forcing the full
 per-task/spec/quality-gate structure onto this shape produces a report that's mostly "not
-applicable" placeholders (a real session hit this: ~13 independent compile-error fixes plus
-one merge, with no specs/ folder opened and no review pass run at all). Use this shorter
+applicable" placeholders. Use this shorter
 form instead when there's no spec, no review pass, and the work is a batch of small
 independent fixes rather than a feature/bug-fix/review task:
 

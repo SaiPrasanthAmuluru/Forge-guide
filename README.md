@@ -215,6 +215,7 @@ Forge-guide/
 │   ├── reuse-scan.sh         # existing extensions/helpers: find before writing, flag re-implementation after
 │   ├── probes/swift.sh       # optional stack extras; add probes/<stack>.sh for others
 │   ├── pr-gate.sh            # optional hook: stops the agent opening PRs itself (the developer decides)
+│   ├── shortcuts.sh          # lists the "shortcut: ... - redo when ..." markers, all or added since a base
 │   ├── ledger-append.sh      # one-command token-ledger row (per task)
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have

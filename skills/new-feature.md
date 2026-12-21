@@ -64,9 +64,8 @@ or a new parameter would have no reader. Don't guess through it.
 
 ## Drift check before trusting this skill
 
-Before applying "Existing pattern" answers above, confirm the referenced pattern still
-exists as described - a quick grep, not a full read. If it's been refactored since this
-skill file was last verified, flag it and ask which pattern to follow instead of guessing.
+Before applying an "Existing pattern" answer, grep that the pattern still exists as described;
+if it was refactored, ask which to follow.
 
 ## Writing the spec
 
@@ -102,9 +101,6 @@ one instance while an identical one sits untouched nearby is a recurring, avoida
 
 ## After implementation
 
-Run through `spec.md`'s acceptance criteria one by one against the actual diff before
-calling the feature done. Note any criterion that wasn't met or was interpreted differently
-than written - update the spec if the interpretation was actually correct, don't just
-silently diverge. Then run the applicable checks from `memory/quality-gate.md` against the
-diff before marking the task done - the gate applies at generation time, not only at
-review time.
+Check `spec.md`'s acceptance criteria one by one against the actual diff. Note any that wasn't
+met or was read differently than written (and correct the spec if that reading was right). Then
+run the applicable `memory/quality-gate.md` checks on the diff.

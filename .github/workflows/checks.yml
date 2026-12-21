@@ -135,6 +135,15 @@ jobs:
           done
           if "$R/evals/make-case.sh" S-01 "$PWD/S-01" 2>/dev/null; then echo "wrote into an existing folder"; exit 1; fi
 
+      - name: shortcuts.sh lists the marked simplifications, all or added since a base
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/shortcuts.sh"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; o="$(mktemp)"
+          mkdir -p vendor; echo '# shortcut: no paging - redo when a list passes 500 rows' > a.py; echo '// shortcut: x' > vendor/v.js; echo 'say "shortcut: not a comment"' > b.txt; git add .; git commit -qm b
+          "$X" > "$o"; [ "$(grep -c '^a.py:1:' "$o")" = 1 ] && grep -q '^1 shortcut' "$o" || { cat "$o"; exit 1; }
+          "$X" main | grep -q 'no shortcut: markers added'; echo '// shortcut: fixed list' > new.js
+          if "$X" main > "$o"; then echo "a marker without a condition passed"; exit 1; fi; grep -q '^new.js:1:' "$o" && ! grep -q '^a.py' "$o" || { cat "$o"; exit 1; }
+
       - name: Review workflow gives the model no GitHub access
         run: |
           set -e

@@ -58,8 +58,11 @@ Tiers:
   abstraction with one caller, no handling for a state that cannot occur.
 - Every changed line traces to the request. Remove only what your own change orphaned; name
   unrelated dead code, never delete it.
-- Before handoff: would a senior engineer call it overcomplicated? If 200 lines could be 50,
-  rewrite it.
+- Use the first that does the job: this codebase, the standard library, the platform, an
+  installed dependency. Only then write code.
+- Mark a simplification `shortcut: <what> - redo when <condition>`
+  (`scripts/shortcuts.sh` lists them).
+- If a senior engineer calls it overcomplicated: rewrite.
 
 ## Code quality [DEFAULT] - last-verified: <date>
 

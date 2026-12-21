@@ -10,7 +10,10 @@
 #   --suppressions FILE  waiver log; default .forge/logs/suppressions.md, else the toolkit's
 #                        logs/suppressions.md. On a PR, pass the base branch's copy: the
 #                        checkout's own log is written by the PR author.
-#   --high N             HIGH files the triage listed; the review must state "HIGH read: N/N"
+#   --high N             HIGH files the triage listed, when no stamp can exist; a stamp overrules it
+# The stamp review-prep.sh wrote for the header's range (_review_state.sh) says which files are
+# HIGH. A pass without one fails, and so does a review whose "HIGH read: N/N" count, or a file named
+# after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -24,7 +27,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 f=""; highn=""; json=""; supp=""
-[ $# -gt 0 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --high) highn="${2:-}"; shift 2 ;;
@@ -152,6 +155,36 @@ if [ "$approves" = 1 ] && [ $((crit + high + med_open)) -gt 0 ]; then
 fi
 if [ "$approves" = 1 ] && [ "$author" = 1 ]; then
   echo "MISMATCH: an author pass (not independent) never approves."; exit 1
+fi
+# 5. Coverage, from the stamp of the reviewed range rather than from the review's own words.
+# shellcheck source=scripts/_state.sh
+. "$here/scripts/_state.sh"
+# shellcheck source=scripts/_review_state.sh
+. "$here/scripts/_review_state.sh"
+hdr="$(awk 'NF { print; exit }' "$TD/r")"; stamp=""; rdir=""
+range="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: *([^ |]+\.\.[^ |]+).*/\1/p')"
+lh="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: local changes .*@ *([0-9a-fA-F]{7,40}).*/\1/p')"
+if [ -n "$lh" ]; then
+  for d in "$(review_root)/local-$lh"*/; do [ -d "$d" ] || continue; rdir="${d%/}"; stamp="$(find "$rdir" -name 'stamp-*' ! -name '*.tmp' | head -n 1)"; break; done
+elif [ -n "$range" ]; then
+  rb="${range%%..*}"; rh="${range#*..}"; rh="${rh#.}"
+  if rdir="$(review_dir "$rh")"; then
+    for s in "$rdir"/stamp-*; do [ -f "$s" ] || continue; case "$s" in *.tmp) continue ;; esac
+      review_same "$rb" "${s##*/stamp-}" && { stamp="$s"; break; }; done
+  fi
+fi
+if [ -z "$stamp" ]; then
+  if [ "$approves" = 1 ]; then echo "MISMATCH: no review-prep.sh stamp for the range in the header, so nothing shows which HIGH files a pass had to cover; run review-prep.sh on that range first."; exit 1; fi
+  echo "note: no review-prep.sh stamp for this range; the HIGH count is the review's own word."
+else
+  sn="$(awk -F'\t' '$1 == "high_count" { print $2; exit }' "$stamp")"; sn="${sn:-0}"
+  if [ -n "$highn" ] && [ "$highn" != "$sn" ]; then echo "MISMATCH: --high $highn, but the triage listed $sn HIGH-risk file(s) for this range."; exit 1; fi
+  highn="$sn"
+  awk -F'\t' '$1 == "high" { print $2 }' "$stamp" > "$TD/high"
+  grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+ *\([^)]*\)' "$TD/r" | tail -n 1 | sed 's/^[^(]*(//; s/)$//' | tr ',' '\n' | sed 's/[`*]//g; s/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TD/named"
+  while IFS= read -r nf; do
+    grep -qxF -e "$nf" "$TD/high" || { echo "MISMATCH: '$nf' is named as a HIGH file read, but the triage did not list it."; exit 1; }
+  done < "$TD/named" || exit 1
 fi
 hr="$(grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "$TD/r" | tail -n 1 | tr -d ' ')"
 if [ -n "$hr" ]; then

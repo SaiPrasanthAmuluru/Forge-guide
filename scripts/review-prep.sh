@@ -3,7 +3,9 @@
 # It resolves the target, then runs the triage, impact scan, reuse scan and playbook index at the
 # same time and prints one report. One command means one permission prompt and one tool round
 # trip instead of six or more, which is where most of a review's waiting time goes.
-# Read-only (pr-range.sh may fetch the PR into private refs under refs/forge/).
+# Changes nothing in the project (pr-range.sh may fetch the PR into private refs under refs/forge/).
+# It writes the review's stamp (HIGH file list, changed files, head) under <state>/logs/.review/,
+# which verdict-check.sh reads instead of trusting the numbers in the review.
 #
 # Usage: scripts/review-prep.sh <PR number | PR URL | source-branch [target] | base..head>
 #        scripts/review-prep.sh --local        # uncommitted work (staged, unstaged, new files)
@@ -22,9 +24,15 @@ set -u
 force=0; withdiff=0; args=()
 for a in "$@"; do case "$a" in --force) force=1 ;; --diff) withdiff=1 ;; *) args+=("$a") ;; esac; done
 set -- ${args[@]+"${args[@]}"}
-[ "$#" -ge 1 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
+sdir="$here"   # _state.sh sets "here" to the toolkit root
+# shellcheck source=scripts/_state.sh
+. "$sdir/_state.sh"
+# shellcheck source=scripts/_review_state.sh
+. "$sdir/_review_state.sh"
+here="$sdir"
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
 now() { date +%s; }
 # Review cost is mostly reading. Cap the lines read in full; HIGH-risk files are always kept and the
@@ -130,6 +138,10 @@ fi
 echo; echo "-- TIMINGS (seconds; scans ran at the same time, total $(( $(now) - start ))) --"
 for n in triage impact reuse; do printf '%s %s  ' "$n" "$(cat "$TD/$n.sec" 2>/dev/null || echo ?)"; done; echo
 echo
+# The stamp: what the triage listed, so the review's own counts can be checked against it.
+high_files "$TD/triage.out" > "$TD/high.txt"
+: > "$TD/shown.txt"
+if [ "$mode" = local ]; then hk="local-$(review_key HEAD)"; bk="$(review_key HEAD)"; else hk="$(review_key "$head")"; bk="$(review_key "$base")"; fi
 if [ "$withdiff" = 1 ]; then
   # READ rows end in "tok  <path>"; HIGH files come first in triage order.
   awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$TD/triage.out" > "$TD/read.txt"
@@ -137,15 +149,18 @@ if [ "$withdiff" = 1 ]; then
   # and about 100 bytes a line, so the report stays near what the triage planned to read.
   cap=$(( BUDGET > 0 ? BUDGET * 2 : 100000 )); capb=$(( BUDGET > 0 ? BUDGET * 100 : 10000000 ))
   echo; echo "-- DIFF (READ files, triage order; at most $cap lines or $capb bytes) --"
-  {
-    while IFS= read -r f; do
+  : > "$TD/diff.out"
+  while IFS= read -r f; do
+    {
       if [ "$mode" = local ]; then
         if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git diff -U3 --no-color HEAD -- "$f"
         elif grep -Iq . "$f" 2>/dev/null; then printf 'new file: %s\n' "$f"; sed 's/^/+/' "$f"
         else printf 'new file: %s (binary or empty, not shown)\n' "$f"; fi
       else git diff -U3 --no-color "$base...$head" -- "$f"; fi
-    done < "$TD/read.txt"
-  } > "$TD/diff.out" 2>/dev/null
+    } >> "$TD/diff.out" 2>/dev/null
+    # printed in full only when its last line is inside both caps
+    [ "$(wc -l < "$TD/diff.out")" -le "$cap" ] && [ "$(wc -c < "$TD/diff.out")" -le "$capb" ] && printf '%s\n' "$f" >> "$TD/shown.txt"
+  done < "$TD/read.txt"
   n="$(wc -l < "$TD/diff.out" | tr -d ' ')"; b="$(wc -c < "$TD/diff.out" | tr -d ' ')"
   head -n "$cap" "$TD/diff.out" | head -c "$capb"
   { [ "$n" -le "$cap" ] && [ "$b" -le "$capb" ]; } || { echo; echo "(diff cut at $cap lines / $capb bytes of $n lines / $b bytes: read the rest with git-safe.sh diff, naming the files)"; }
@@ -154,3 +169,4 @@ if [ "$withdiff" = 1 ]; then
 else
   echo "Next: read the diff of the READ files in the TRIAGE order (batches of several files per git diff call, not whole files), then confirm candidates from IMPACT and REUSE. Name what is under NOT REACHED in the review. Do not re-run these scripts."
 fi
+write_stamp "$hk" "$bk" "$TD/high.txt" "$TD/files.txt" "$TD/shown.txt" || echo "review-prep: could not write the review stamp; verdict-check will not accept a pass" >&2

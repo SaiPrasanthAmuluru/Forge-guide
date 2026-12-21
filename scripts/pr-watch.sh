@@ -43,6 +43,7 @@ if [ -n "$hours" ]; then in_range "$hh" "$hours" 0 23 || inh=1; fi
 if [ -n "$days" ]; then in_range "$dd" "$days" 1 7 || ind=1; fi
 [ "$inh" = 0 ] && [ "$ind" = 0 ] || exit 0
 mkdir -p "$S/watch" "$S/reviews"
+export FORGE_REVIEW_DIR="$S/review-state"   # the verdict is checked from outside the clone
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$S/watch.log"; [ "$dry" = 1 ] && printf '%s\n' "$*"; return 0; }
 notify() { # title message
   log "$2"

@@ -32,6 +32,7 @@ while [ "$#" -gt 0 ]; do
   esac; shift
 done
 mkdir -p "$S/reviews" "$S/seen"
+export FORGE_REVIEW_DIR="$S/review-state"   # outlives the throwaway worktree, so the verdict can be checked
 # A PR head is marked seen only once its review is posted (or, without --post, saved). A failed post
 # is retried on the next run from the saved review; a moved head (exit 3) is left to the new head.
 post_review() { # repo dir num sha file key
@@ -153,7 +154,7 @@ REQ
     # the agent's reach. FORGE_POLL_KEEP_HOME=1 keeps the real HOME for an agent that needs it.
     ahome="$wtp/home"; mkdir -p "$ahome"; [ "${FORGE_POLL_KEEP_HOME:-0}" = 1 ] && ahome="$HOME"
     ( cd "$wt" && env -i PATH="$PATH" HOME="$ahome" USER="${USER:-}" LOGNAME="${LOGNAME:-}" LANG="${LANG:-en_US.UTF-8}" \
-        TMPDIR="${TMPDIR:-/tmp}" FORGE_HOME="$here" \
+        TMPDIR="${TMPDIR:-/tmp}" FORGE_HOME="$here" FORGE_REVIEW_DIR="$FORGE_REVIEW_DIR" \
         ${agent_env[@]+"${agent_env[@]}"} sh -c "$cmd" < "$req" > "$out.tmp" 2>>"$S/poll.log" ); arc=$?
     git -C "$d" worktree remove --force "$wt" 2>>"$S/poll.log"; rm -rf "$wtp"
     [ "$arc" = 0 ] || { log "agent failed for $r PR $num"; rm -f "$out.tmp" "$req"; continue; }

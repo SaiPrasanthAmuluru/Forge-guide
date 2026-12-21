@@ -5,3 +5,4 @@ node_modules/
 logs/session-ledger.md*
 logs/metrics.*
 logs/.session-*
+logs/.review/

@@ -160,8 +160,9 @@ jobs:
           sed -i.bak -E 's/(Impact|Reuse) scan:\*\* </\1 scan:** n\/a </' "$s/spec.md"
           sed -i.bak -e 's/^- \[ \]/- [x]/' -e 's#PASS/FAIL#PASS#' -e 's/^  verdict: <.*/  verdict: Approve/' "$s/verification.md"
           printf '\n## What fails without this\n\nNothing.\n' >> "$s/verification.md"
-          printf 'Reviewed: main..feature | Pass: independent | Mode: strict | Coverage: all\n\nNo findings.\n\nVerdict: Approve\n' > "$s/review.md"
-          want 0 "$s"; [ -f "$s/.verify-stamp" ] || { echo "no stamp"; exit 1; }
+          printf 'Reviewed: main..feature | Pass: independent | Mode: strict | Coverage: all, HIGH read: 1/1\n\nNo findings.\n\nVerdict: Approve\n' > "$s/review.md"
+          want 1 "$s"; grep -q 'no review-prep.sh stamp' out.txt || { echo "a pass without a stamp"; cat out.txt; exit 1; }
+          "$T/scripts/review-prep.sh" main..feature --diff > /dev/null; want 0 "$s"; [ -f "$s/.verify-stamp" ] || { echo "no stamp"; exit 1; }
           grep -q '^final-check: clean' "$s/.verify-stamp"
           # no independent header, then a review of an older commit
           cp "$s/review.md" good.md; printf 'Verdict: Approve\n' > "$s/review.md"; want 1 "$s"; grep -q 'Pass: independent' out.txt
@@ -362,6 +363,7 @@ jobs:
           GH
           chmod +x "$t/bin/gh"; printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
           export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH"
+          mkdir -p "$t/state/review-state/b"; printf 'time\t1\nhead\tb\nbase\ta\nhigh_count\t0\n' > "$t/state/review-state/b/stamp-a"  # what review-prep would write
           export FORGE_AGENT_CMD="echo run >> $t/agent-runs; printf 'Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n'"
           touch "$t/fail"
           "$GITHUB_WORKSPACE/scripts/review-poll.sh" --post
@@ -419,6 +421,7 @@ jobs:
           [ "$rc" = 1 ] && grep -q '"failedAt"' o4.json && grep -q '"posted": \[\]' o4.json || { echo "failure not reported"; cat o4.json; exit 1; }
           [ "$(grep -c '^POST' "$t/log")" = 1 ] || { echo "kept posting after a failure"; exit 1; }
           sed 's/Verdict: Request changes/Verdict: Approve/; /^### \[MEDIUM\]/,/^$/d' r.md > ok.md
+          "$GITHUB_WORKSPACE/scripts/review-prep.sh" "$B..$C" >/dev/null; sed -i.bak "s/^Reviewed: a..b/Reviewed: $B..$C/" ok.md
           "$P" ok.md 5 "$C" --dry-run | python3 -c 'import json,sys; assert json.load(sys.stdin)["summary"]["status"]=="closed"'
           # someone else's comment quoting the finding marker: PATCH is refused, a new thread is posted
           fid="$(python3 -c 'import json; print(json.load(open("plan.json"))["threads"][0]["id"])')"
@@ -482,6 +485,7 @@ jobs:
           printf '#!/bin/sh\nprintf "7 %s %s main\\n8 %s %s main\\n"\n' "$C1" "$B" "$C2" "$B" > "$t/bin/gh"; chmod +x "$t/bin/gh"
           printf 'me/proj %s\n' "$t/clone" > "$t/state/repos.txt"
           export FORGE_STATE_HOME="$t/state" PATH="$t/bin:$PATH" GH_TOKEN=secret
+          mkdir -p "$t/state/review-state/b"; printf 'time\t1\nhead\tb\nbase\ta\nhigh_count\t0\n' > "$t/state/review-state/b/stamp-a"  # what review-prep would write
           export FORGE_AGENT_CMD='test ! -e CLAUDE.md && test ! -e .claude && test -z "${GH_TOKEN:-}" && test "$HOME" != "'"$HOME"'" && test -e f && printf "Reviewed: a..b | Pass: independent | Mode: standard | Coverage: full\n\nVerdict: Approve\n"'
           scripts/review-poll.sh --max 1
           [ "$(ls "$t/state/reviews" | wc -l)" -eq 1 ] || { cat "$t/state/poll.log"; exit 1; }
@@ -766,6 +770,7 @@ jobs:
           set -e
           V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"; W="$GITHUB_WORKSPACE/scripts/waive.sh"; t="$(mktemp -d)"; cd "$t"
           H='Reviewed: a..b | Pass: independent | Mode: strict | Coverage: all'
+          mkdir -p .forge/logs/.review/b; printf 'time\t1\nhead\tb\nbase\ta\nhigh_count\t0\n' > .forge/logs/.review/b/stamp-a
           want() { e="$1"; shift; set +e; "$V" "$@" > out.txt 2>&1; r=$?; set -e; [ "$r" = "$e" ] || { echo "want $e got $r for $*"; cat out.txt; exit 1; }; }
           printf '%s\n\n### [HIGH] C - a:1\nx\n\nVerdict: Approve\n\nNote: authors may request changes later.\n' "$H" > a.md; want 1 a.md
           printf '%s\n\n**[HIGH] Race - a:3**\n\nVerdict: Approve\n' "$H" > b.md; want 1 b.md
@@ -787,6 +792,26 @@ jobs:
           printf '{"verdict":"Approve with comments","findings":[{"severity":"MEDIUM","file":"src/a.c","line":4,"title":"leak","waiver":".*"}]}' > w1.json
           want 1 w1.md --suppressions s.md --json w1.json   # a regex-shaped waiver id is not a waiver
           grep -q 'Waivers count only from the base branch' "$GITHUB_WORKSPACE/.github/workflows/pr-review.yml"
+
+      - name: verdict-check takes the HIGH files from review-prep's stamp, not from the review
+        run: |
+          set -e
+          V="$GITHUB_WORKSPACE/scripts/verdict-check.sh"; P="$GITHUB_WORKSPACE/scripts/review-prep.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; echo a > r.txt; git add .; git commit -qm b
+          git checkout -qb feat; mkdir -p src/auth; for i in 1 2 3 4 5; do echo x > "src/auth/f$i.txt"; done; echo y > r.txt; git add .; git commit -qm h
+          rv() { printf 'Reviewed: %s | Pass: independent | Mode: strict | Coverage: full, HIGH read: %s\n\nVerdict: Approve\n' "$1" "$2" > r.md; }
+          want() { e="$1"; shift; set +e; "$V" r.md "$@" > out.txt 2>&1; r=$?; set -e; [ "$r" = "$e" ] || { echo "want $e got $r"; cat r.md out.txt; exit 1; }; }
+          rv main..feat 5/5; want 1; grep -q 'no review-prep.sh stamp' out.txt
+          "$P" main..feat --diff > prep.txt; want 0
+          rv main..feat 2/2; want 1 --high 2; want 1; grep -q 'the triage listed 5' out.txt   # an invented count, passed on the command line too
+          rv main..feat 4/5; want 1
+          rv "$(git rev-parse --short main)..$(git rev-parse --short feat)" 5/5; want 0
+          rv main..feat '5/5 (src/auth/f1.txt, r.txt)'; want 1; grep -q "'r.txt' is named" out.txt
+          "$P" feat~0..feat > /dev/null 2>&1 || true; rv main~0..feat 5/5; want 0
+          rv "$(git rev-parse main | tr 0-9a-f a-f0-9)..feat" 5/5; want 1        # a stamp of another base does not count
+          echo z > src/auth/f1.txt; "$P" --local > /dev/null; rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 1/1; want 0
+          rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 0/0; want 1
+          [ -z "$(git status --porcelain | grep -v 'src/auth/f1.txt\|r.md\|out.txt\|prep.txt')" ] || { git status --short; exit 1; }
 
       - name: review-prep skips drafts and restricted targets and flags self review
         run: |
@@ -863,6 +888,10 @@ jobs:
           "$X" merge out.md s1.json s2.json --base a --head b
           jq -e '.verdict == "Request changes" and (.findings|length) == 2' out.json >/dev/null
           "$V" out.md
+          # the merged review is checked against the stamp plan wrote for the whole range
+          printf '{"verdict":"Approve","findings":[]}' > s3.json; cp s3.json s4.json
+          "$X" merge ok.md s3.json s4.json --base HEAD~1 --head HEAD; if "$V" ok.md > o; then echo "merged pass without a HIGH count"; exit 1; fi
+          echo 'Coverage: full, HIGH read: 1/1' > s3.md; "$X" merge ok.md s3.json s4.json --base HEAD~1 --head HEAD; "$V" ok.md
           echo "C4 ok"
 
       - name: review-prep runs all scans in one command

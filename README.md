@@ -172,6 +172,7 @@ Forge-guide/
 │   ├── base-snapshot.md      # the codebase map: read in full first, every generation task (project-specific)
 │   ├── flow-brief.md         # generation: map the existing flow, one batched question round, stop-and-ask triggers
 │   ├── report-vocab.txt     # the fixed labels a session report may use
+│   ├── router.md            # which file or script answers what, ~300 tokens; printed by context-pack.sh
 │   ├── search-excludes.txt  # folders the code searches leave out (dependencies, build output), in one place
 │   ├── deny.example.txt     # format of a personal deny list (employer, colleague, module names); the real one stays out of the repo
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
@@ -201,6 +202,7 @@ Forge-guide/
 │   ├── pr-range.sh           # PR number or branch -> exact base/head commits, no checkout
 │   ├── neutrality-check.sh   # fails if a core file names a specific agent or stack (those belong in adapters/ and playbooks/)
 │   ├── local-changes.sh      # what is uncommitted/unpushed in this checkout, and the commands to review it
+│   ├── context-pack.sh       # router + the saved notes of the touched areas + are they still true (.forge/map/, local)
 │   ├── map-probe.sh          # stack-neutral fact sheet (shape, scope, tests, gates) used to build the map
 │   ├── xref.sh               # dependency-free call-site finder for the cross-call-site check
 │   ├── impact.sh             # consumers of every declaration you change/remove, flagged when in untouched files

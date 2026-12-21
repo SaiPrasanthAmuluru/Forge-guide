@@ -10,7 +10,7 @@ Step 0.
 |---|---|---|
 | Rarely, when the check says STALE | Rebuild or refresh the map rows whose cited paths changed (`refresh-context.sh`, `skills/build-context.md`) | A few targeted reads |
 | Once per session | Read the map (and `quality-gate` core, constitution) | ~2.5K tokens |
-| Per task | `check-context-freshness.sh` (one git call), the area note if valid, the flow brief for what is new, live cross-call-site check | Small |
+| Per task | `context-pack.sh <paths>` (router, the area's saved notes, how fresh each is), the flow brief for what is new, live cross-call-site check | Small |
 
 Staleness is relevance-based: the base branch moving is normal and does not by itself
 invalidate anything. A cached file is stale only if a path it cites changed

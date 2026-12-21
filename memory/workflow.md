@@ -25,7 +25,7 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
    structure, where shared helpers and processes live, entry points, test and CI gates;
    capped ~2.5K tokens). `scripts/check-context-freshness.sh`: current (or behind but untouched in the paths it
    cites) -> use, no refresh; stale -> refresh the affected rows. Read it once per session;
-   reuse a valid `context/areas/<area>.md` flow note; missing or template -> `skills/build-context.md`. Never write code without
+   take the area's saved notes from `scripts/context-pack.sh <paths>`; missing or template -> `skills/build-context.md`. Never write code without
    the map. Then run the matching skill's Step 0 scan for the area, and record `Map
    consulted` in the spec. Order: map -> flow -> questions -> code.
 3. Map the flow the change plugs into and turn what is unclear into questions

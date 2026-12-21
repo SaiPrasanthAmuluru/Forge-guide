@@ -57,12 +57,10 @@ traced is listed as "not traced" - never filled in by guess.
 
 ### Reuse the area note when it is still valid (context at intervals, not every time)
 
-Save the finished flow map of an area as `context/areas/<area>.md` (the same ~25 lines,
-with `base_ref`, `snapshot_commit` and `captured_at` in its frontmatter and the `file:line`
-paths cited). Next task in that area: run `scripts/check-context-freshness.sh
-context/areas/<area>.md`. `CURRENT` / `CURRENT-ENOUGH` -> reuse the note, spend the reads only
-on what the new task adds; `STALE` -> it names the cited paths that changed, re-trace only
-those hops and update the note. The note is project-specific: keep it in the project repo.
+Start with `scripts/context-pack.sh <paths>`: it prints the saved notes of that area and whether
+they still hold. `CURRENT` / `CURRENT-ENOUGH` -> reuse, spend the reads only on what the new task
+adds; `STALE` -> re-trace only the hops it names, then `context-pack.sh done <area>.flow`. No note:
+save the finished map with `context-pack.sh flow <area> <folders>` (~25 lines, paths cited).
 
 ## 2. Turn the gaps into three lists
 

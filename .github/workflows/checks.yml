@@ -835,6 +835,14 @@ jobs:
           # a project path with a space still gets its report
           sp="$(mktemp -d)/my app"; mkdir -p "$sp/tr"; git -C "$sp" init -q; mk sp1 | sed "s#\"cwd\":\"$w\"#\"cwd\":\"$sp\"#" > "$sp/tr/sp1.jsonl"
           "$R/adapters/claude-code/hooks/session-end.sh" "$sp/tr/sp1.jsonl"; [ -s "$sp/.forge/logs/metrics.md" ] || { echo "no report for a path with a space"; exit 1; }
+          # context size at the first edit and at its largest, and fresh tokens per prompt; an old ledger gets the columns
+          u() { printf '{"type":"assistant","sessionId":"c","cwd":"%s","timestamp":"2026-12-10T10:0%s:00Z","message":{"id":"%s","model":"m","usage":{"input_tokens":%s,"cache_creation_input_tokens":0,"cache_read_input_tokens":%s,"output_tokens":10},"content":[{"type":"tool_use","name":"%s","input":{}}]}}\n' "$w" "$1" "$1" "$2" "$3" "$4"; }
+          p() { printf '{"type":"user","sessionId":"c","cwd":"%s","timestamp":"2026-12-10T10:00:00Z","message":{"role":"user","content":"go"}}\n' "$w"; }
+          { p; u 1 100 1000 Read; u 2 100 2000 Edit; p; u 3 300 5000 Edit; } > "$w/tr/ctx5.jsonl"
+          sed -i.bak 's/ Context tok.*//; s/^|---.*/|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|/' "$L"
+          "$R/adapters/claude-code/hooks/session-end.sh" "$w/tr/ctx5.jsonl"
+          grep -q '| ctx5 | .* | 2100 / 5300 | 265 / 310 |$' "$L" && [ "$(grep -c 'Context tok' "$L")" = 1 ] || { echo "context columns"; cat "$L"; exit 1; }
+          grep -q 'Context size: median .* at the first edit (1 sessions' "$w/.forge/logs/metrics.md" || { cat "$w/.forge/logs/metrics.md"; exit 1; }
           echo "G1 ok"
 
       - name: Plugin copy matches the sources

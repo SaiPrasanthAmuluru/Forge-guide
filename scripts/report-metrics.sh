@@ -147,6 +147,8 @@ function k(x){ return x>=1000000? sprintf("%.1fM", x/1000000) : x>=1000? sprintf
   n++; day[n]=substr(d,1,10); tot[n]=trim($15)+0; act[n]=trim($7)+0; tc[n]=trim($9)+0; inp+=trim($10); cr+=trim($11); out+=trim($12); fr_[n]=trim($10)+trim($12)
   pth=trim($16); pc[pth]++; pt[pth]+=tot[n]; proj[trim($4)]++; sid[n]=trim($3) " " trim($4) " " d
   split(trim($17), r, / *\/ */); if(r[1]+0>0){ rv+=r[1]; rs++; sub(/k tok/,"",r[3]); for(j=1;j<=r[1];j++){ rn++; rmin[rn]=r[2]+0; rtok[rn]=r[3]*1000; rcalls[rn]=r[4]+0 } }
+  if(split(trim($19), cx, / *\/ */)==2){ if(cx[1]+0>0) cf[++cfn]=cx[1]+0; if(cx[2]+0>0) cp[++cpn]=cx[2]+0 }
+  if(split(trim($20), cx, / *\/ */)==2) rp[++rpn]=cx[1]+0
   m=split(trim($18), fs, " "); for(i=1;i<=m;i++) if(fs[i]!="-") fr[fs[i]]++
   if(day[n]>last) last=day[n] }
 END {
@@ -156,6 +158,7 @@ END {
   printf "%d sessions. Per session (main context): median %s fresh tokens (input, cache writes, output), %.0f active min, %d tool calls.\n", n, k(med(T,n)), med(A,n), med(C,n)
   printf "All tokens incl. cache reads and subagents: %s. Fresh: %s input + %s output.\n", k(all), k(inp), k(out)
   if(inp+cr>0) printf "Cache reads are %.0f%% of input (billed far below fresh input): the higher, the cheaper each turn.\n", 100*cr/(inp+cr)
+  if(cpn) printf "Context size: median %s at the first edit (%d sessions that edited), %s at its largest. Fresh tokens per prompt: median %s.\n", k(med(cf,cfn)), cfn, k(med(cp,cpn)), k(med(rp,rpn))
   print ""; print "| Path | Sessions | Avg tokens (all) |"; print "|---|---|---|"
   for(p in pc) printf "| %s | %d | %s |\n", p, pc[p], k(pt[p]/pc[p])
   if(rn>0){ for(i=1;i<=rn;i++){ revm[i]=rmin[i]; revt[i]=rtok[i]; revc[i]=rcalls[i] }

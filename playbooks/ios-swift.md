@@ -571,7 +571,8 @@ led to the same person. Each was found by someone else after "done".
 **Action:** For every rule in the spec, list the entry points (list, push, deep link, restore),
 the surfaces that share the component, and the row/item types, and confirm the rule on each.
 When a reviewer says "niche case", read how the existing path computes the value before
-deciding it is out of scope.
+deciding it is out of scope. A `switch` with a `default` case hides the paths a new enum case
+missed: search every `switch` over the type, since the compiler will not name them.
 
 ### IOS-048 - New UI built from an API shape should be compared with other platforms and the design before building [MEDIUM]
 
@@ -757,3 +758,23 @@ second tap.
 in-memory state), and what each server error (401, 403, timeout) does in the extension. For every
 `try?` after a successful write, ask what the user sees when it fails. Do not write "session expiry
 is handled" from a doc comment; name the code on the 401 path.
+
+### IOS-078 - Launch, migration and bulk-rewrite work must not run on the main thread [HIGH]
+
+**Seen:** A one-time rewrite of stored rows ran during start-up on the main thread. It was quick on
+a small test account and froze the app on a large one, long enough for the system to stop it; the
+next launch began the same work again.
+**Action:** For any work at launch, in a migration or over all rows, state three things: which thread
+or context runs it, how many rows it touches for the largest account, and what caps one pass (batch
+size, resume point, time limit). Move it off the main thread, save progress so an interrupted run
+continues, and test it against a large store, not only an empty or small one.
+
+### IOS-079 - A build setting or flag can hide more than its author meant [HIGH]
+
+**Seen:** A compile-time flag added to leave out one screen in some builds also left out the code
+around it, so a shared step was missing there. Nothing failed: the build passed and the tests ran
+in a configuration where the flag was off.
+**Action:** For each new or changed build setting, compilation condition or feature flag, list
+everything it switches (files, targets, whole `#if` blocks, defaults read elsewhere) and the value it
+has in every configuration that ships. Keep the block as narrow as the thing it is meant to hide, and
+build or test at least one configuration with it on and one with it off.

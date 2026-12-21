@@ -583,6 +583,12 @@ jobs:
           printf '%s\n' "$aft" | grep -q '^1 task rows' || { echo "time filter"; printf '%s\n' "$aft"; exit 1; }
           set +e; "$R/report-metrics.sh" --since yesterday >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 2 ]
           echo "D4 ok"
+          # no acceptance rate from a handful of rows, and the sample size is always shown
+          row() { printf '| 2026-12-14 09:00 | t | fix | strict | 1000 | 0 | 0 | - | outcome: accepted |\n'; }
+          for i in 1 2 3; do row; done >> "$st/logs/token-ledger.md"; out="$("$R/report-metrics.sh" --since 2026-12-14 2>/dev/null)"
+          printf '%s\n' "$out" | grep -q 'Sample: 3 measured tasks. Under 10' && printf '%s\n' "$out" | grep -q 'Too few rows (3' || { printf '%s\n' "$out"; exit 1; }
+          if printf '%s\n' "$out" | grep -q 'accepted as is'; then echo "a rate from 3 rows"; exit 1; fi
+          for i in 1 2 3 4 5 6 7; do row; done >> "$st/logs/token-ledger.md"; "$R/report-metrics.sh" --since 2026-12-14 2>/dev/null | grep -q '= 100% accepted as is'
 
       - name: Personal deny list fails lint on a match and ignores comments and blank lines
         run: |

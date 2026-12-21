@@ -63,8 +63,9 @@ END{
  else { print "| Type | Tasks | Tokens (sum) | Per task |"; print "|---|---|---|---|"
   for(k in tcount) printf "| %s | %d | %d | %d |\n", k, tcount[k], tsum[k], (tcount[k]>0? tsum[k]/tcount[k]:0)
   printf "\n%d task rows, %d with no token figure (excluded from sums). Clarification rounds: %d. Full-file regenerations: %d.\n", nt, unk, cl, rg
-  if(tk_n<5) print "Fewer than 5 measured tasks: treat any trend as noise."
-  if(oa+oe+orj>0) printf "\n**Developer outcome** (rows noted `outcome: accepted|edited|rejected`): accepted %d, edited %d, rejected %d = %s accepted as is. Rejections and heavy edits are the adoption signal: read their notes first.\n", oa, oe, orj, pct(oa, oa+oe+orj)
+  printf "Sample: %d measured tasks.%s\n", tk_n, (tk_n<10 ? " Under 10, so treat any trend as noise." : "")
+  if(oa+oe+orj>0 && oa+oe+orj<10) printf "\n**Developer outcome** (rows noted `outcome: accepted|edited|rejected`): accepted %d, edited %d, rejected %d. Too few rows (%d, needs 10) for a rate.\n", oa, oe, orj, oa+oe+orj
+  else if(oa+oe+orj>0) printf "\n**Developer outcome** (rows noted `outcome: accepted|edited|rejected`): accepted %d, edited %d, rejected %d = %s accepted as is. Rejections and heavy edits are the adoption signal: read their notes first.\n", oa, oe, orj, pct(oa, oa+oe+orj)
   else print "\nNo `outcome: accepted|edited|rejected` notes in the ledger yet; add one to the Notes of each task once the developer has looked at the result." }
  print ""
  print "## Costliest tasks"
@@ -151,6 +152,7 @@ function k(x){ return x>=1000000? sprintf("%.1fM", x/1000000) : x>=1000? sprintf
 END {
   if(n==0){ print "No sessions in this period."; exit }
   for(i=1;i<=n;i++){ T[i]=fr_[i]; A[i]=act[i]; C[i]=tc[i]; all+=tot[i] }
+  print "Session rows are lifetime totals: a resumed session keeps one row, and all its tokens count on its first day."
   printf "%d sessions. Per session (main context): median %s fresh tokens (input, cache writes, output), %.0f active min, %d tool calls.\n", n, k(med(T,n)), med(A,n), med(C,n)
   printf "All tokens incl. cache reads and subagents: %s. Fresh: %s input + %s output.\n", k(all), k(inp), k(out)
   if(inp+cr>0) printf "Cache reads are %.0f%% of input (billed far below fresh input): the higher, the cheaper each turn.\n", 100*cr/(inp+cr)

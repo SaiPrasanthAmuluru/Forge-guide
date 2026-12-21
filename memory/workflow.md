@@ -33,7 +33,7 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
    "my understanding" to confirm, the relevant flow questions, the assumptions. Resolve
    every `[NEEDS CLARIFICATION]` marker there, not serially. Stop and ask again mid-work if
    the code contradicts the flow map or a step has two readings. For every new type, file, parameter or flag, fill the spec's "Decisions & why" (reader, existing mechanism, why not derive it, honest scope); it becomes the PR description.
-4. Pick the one matching skill file - read only that one.
+4. Pick the one matching skill file - read only that one. Between spec and task plan, stop for the developer's yes.
 5. If the change touches a shared contract, run the cross-call-site impact analysis before
    task breakdown (mandatory - `memory/quality-gate.md`; `scripts/xref.sh` or a local reference tool).
    For every declaration you change or remove, run `scripts/impact.sh --symbols <names>`; before

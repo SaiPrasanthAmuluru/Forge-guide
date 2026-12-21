@@ -83,6 +83,9 @@ contracts; see `memory/quality-gate.md`'s mandatory checks.
 
 ## Writing tasks
 
+Stop first: show the spec and wait for the developer's yes, then set its Status to `ready`
+(unattended: set it and say so in the handoff). `tasks-check.sh` refuses a plan on a draft spec.
+
 Break `tasks.md` into the smallest units that can each be verified independently. Note an
 estimated relative size (S/M/L) per task - this feeds the token ledger and helps catch
 tasks that are secretly too large and should be split further. Each task line also names its

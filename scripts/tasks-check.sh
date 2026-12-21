@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # tasks-check.sh - check a spec's tasks.md: every task names its files, what it waits for and a
 # done-check; dependencies exist and have no cycle; a task ticked done has its dependencies done
-# and every file it names changed. Prints the tasks ready to start and the done-checks to run.
+# and every file it names changed. A spec.md whose status is draft or clarifying is a problem too.
+# Prints the tasks ready to start and the done-checks to run.
 #
 # Usage: tasks-check.sh <spec dir> [--base <rev>]
 #   Task line: - [ ] **T1** [S] <task> | verifies: <#> | files: a, b/ | after: T0 | done-check: `cmd`
@@ -9,7 +10,7 @@
 #   plus uncommitted and untracked files. A folder entry (ending in /) counts any file under it.
 # Read-only: it never runs a done-check. Exit 0 ok, 1 problems, 2 usage. Bash 3.2 / BSD safe.
 set -u
-[ "$#" -ge 1 ] || { sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 dir="${1%/}"; shift; base=""
 while [ $# -gt 0 ]; do case "$1" in --base) base="${2:-}"; shift 2 ;; *) echo "unknown option $1" >&2; exit 2 ;; esac; done
 tf="$dir/tasks.md"; [ -f "$tf" ] || { echo "no tasks.md in $dir" >&2; exit 2; }
@@ -24,12 +25,17 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   { [ -n "$base" ] && git diff --name-only "$base" 2>/dev/null; git diff --name-only HEAD 2>/dev/null
     git ls-files --others --exclude-standard; } | sort -u > "$TD/changed"
 else : > "$TD/changed"; fi
-python3 -I - "$tf" "$TD/changed" <<'PY'
+python3 -I - "$tf" "$TD/changed" "$dir/spec.md" <<'PY'
 import re, sys
 lines = open(sys.argv[1], encoding="utf-8").read().splitlines()
 changed = [l for l in open(sys.argv[2]).read().splitlines() if l]
 TASK = re.compile(r"^\s*- \[([ xX])\]\s+\*\*(T[0-9]+)\*\*\s*(.*)$")
 tasks = {}; order = []; problems = []
+# the plan starts after the developer has seen the spec: not from a draft, not with open questions
+try: spec = open(sys.argv[3], encoding="utf-8").read()
+except OSError: spec = ""
+st = re.search(r"^\*\*Status:\*\*\s*(draft|clarifying)\s*$", spec, re.M)
+if st: problems.append("spec.md is still %s: show it to the developer, and set it to ready on their yes, before planning tasks" % st.group(1))
 for n, l in enumerate(lines, 1):
     m = TASK.match(l)
     if not m:

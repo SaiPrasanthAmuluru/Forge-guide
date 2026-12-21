@@ -813,6 +813,9 @@ jobs:
           printf '%s\n' "$out" | grep -q 'dependency cycle' && printf '%s\n' "$out" | grep -q 'T4 waits for T9' && printf '%s\n' "$out" | grep -q 'T4 has no done-check'
           set +e; "$X" "$GITHUB_WORKSPACE/specs/template" >/dev/null; rc=$?; set -e; [ "$rc" = 1 ]
           echo "E3 ok"
+          # no task plan on a spec the developer has not seen
+          cp s/keep.md s/tasks.md; for w in draft clarifying; do printf '**Status:** %s\n' "$w" > s/spec.md; if "$X" s > o; then echo "planned on a $w spec"; exit 1; fi; grep -q "spec.md is still $w" o; done
+          printf '**Status:** ready\n' > s/spec.md; "$X" s > /dev/null || { "$X" s; exit 1; }; rm s/spec.md
           # verify-spec runs it when tasks.md uses the task-line format
           cp "$GITHUB_WORKSPACE/specs/template/verification.md" s/; printf -- '- [x] **T1** [S] a | verifies: 1 | files: src/zzz.txt | after: - | done-check: `c`\n' > s/tasks.md
           set +e; out="$("$GITHUB_WORKSPACE/scripts/verify-spec.sh" s 2>&1)"; set -e

@@ -47,14 +47,19 @@ for f in files:
         except Exception: pass
 packages = [os.path.dirname(f) for f in files if os.path.basename(f) == "Package.swift"]
 for w in want:
-    base = os.path.basename(w); hit = []; spm = False
+    base = os.path.basename(w); hit = []; spm = False; inpkg = False
     for (p, n), (names, dirs) in targets.items():
         if base in names or any(w.startswith(d + "/") for d in dirs): hit.append(n)
     for d in packages:
-        pre = (d + "/" if d else "") + "Tests/"
-        if w.startswith(pre) and "/" in w[len(pre):] and w[len(pre):].split("/")[0] in re.findall(r'testTarget\(\s*name:\s*"([^"]+)"', open(os.path.join(d, "Package.swift")).read()): spm = True
+        pre = d + "/" if d else ""; txt = open(os.path.join(d, "Package.swift")).read()
+        if w.startswith(pre + "Tests/"): inpkg = True
+        for body in txt.split(".testTarget(")[1:]:
+            body = body.split("arget(")[0]; n = re.search(r'name:\s*"([^"]+)"', body); at = re.search(r'\bpath:\s*"([^"]+)"', body)
+            at = at.group(1).strip("/") if at else "Tests/" + n.group(1) if n else ""
+            if at and w.startswith(pre + at + "/"): spm = True
     if spm: continue
-    if not hit: print("  %s: in no target, so it never compiles or runs" % w)
+    if not hit and not targets and not inpkg: print("  %s: not checked, no project file in the checkout lists its targets" % w)
+    elif not hit: print("  %s: in no target, so it never compiles or runs" % w)
     elif nplans and not plans & set(hit): print("  %s: target %s is in no enabled test plan entry" % (w, ", ".join(sorted(set(hit)))))
 PY
   exit 0

@@ -69,6 +69,8 @@ jobs:
           [ "$("$T/git-safe.sh" grep -l compute_total HEAD 2>/dev/null | wc -l)" -eq 2 ]            # with a revision
           [ "$("$T/git-safe.sh" grep -l compute_total HEAD app/a.txt 2>/dev/null)" = HEAD:app/a.txt ]  # and a path without --
           [ "$("$T/git-safe.sh" grep -l -e compute_total -- vendor)" = vendor/x/v.txt ]             # asked for by name
+          mkdir app/build; echo compute_total > app/build/b.txt; git add app; "$T/git-safe.sh" grep -l compute_total -- app > o 2> e; [ "$(wc -l < o)" -eq 2 ] && grep -q '1 more file(s)' e || { cat o e; exit 1; }; git rm -qf app/build/b.txt  # said also when a path is given
+          echo '/api/v1' > app/u.txt; git add app; "$T/git-safe.sh" grep -l /api/v1 2>/dev/null | grep -qx app/u.txt; "$T/git-safe.sh" grep -l -e /api/v1 2>/dev/null | grep -qx app/u.txt; if "$T/git-safe.sh" grep -e a /etc/hosts 2>/dev/null || "$T/git-safe.sh" grep a /etc/hosts 2>/dev/null; then exit 1; fi; git rm -qf app/u.txt
           [ "$(cd app && "$T/git-safe.sh" grep -l compute_total 2>/dev/null | wc -l)" -eq 2 ]
           [ "$("$T/git-safe.sh" grep --full -l compute_total | wc -l)" -eq 6 ]
           if "$T/git-safe.sh" grep nothing_like_it 2>/dev/null; then echo "lost the exit code"; exit 1; fi
@@ -94,6 +96,7 @@ jobs:
           echo b > src/auth/other.txt; git commit -qam o; "$C" src/auth > o; grep -q 'CURRENT-ENOUGH' o && ! grep -q '^\[STALE\]' o || { cat o; exit 1; }
           echo b > src/auth/login.txt; git commit -qam l; "$C" src/auth > o; grep -A1 '^\[STALE\]' o | grep -q 'src/auth/login.txt' || { cat o; exit 1; }
           "$C" done auth; "$C" src/auth | grep -q '^\[CURRENT\]'; echo x > src/auth/added.txt; git add .; git commit -qm a; "$C" src/auth | grep -q 'src/auth/added.txt'
+          mkdir -p 'src/my mod'; echo a > 'src/my mod/a.txt'; "$C" note mymod 'src/my mod' src/new > /dev/null; "$C" 'src/my mod/a.txt' | grep -q '### mymod'; "$C" src/new | grep -q '### mymod'; "$C" . | grep -q '### auth'
           # three full-size notes, the largest pack a task should need, stay under 2,100 tokens
           for i in 1 2 3; do "$C" note "m$i" src/pay > /dev/null; awk 'BEGIN { for (i = 0; i < 60; i++) print "- row src/pay/card.txt:1 one line of a note" }' >> ".forge/map/m$i.md"; done
           b="$("$C" src/pay | wc -c)"; [ "$b" -lt 8400 ] || { echo "pack is $b bytes"; exit 1; }
@@ -943,9 +946,12 @@ jobs:
           sed 's/Coverage: full/Coverage: partial (f5 not reached)/' p.md > r.md; want 0
           sed 's/Request changes/No blocking findings/' r.md > p.md; cp p.md r.md; want 1; grep -q 'cannot pass the change' out.txt
           rv "$(git rev-parse --short main)..$(git rev-parse --short feat)" 5/5; want 0
+          # the header prep prints names commits, so it still holds after the base branch moves
+          h="$("$P" main..feat | sed -n 's/.*header: *\(Reviewed: [^ ]*\).*/\1/p' | head -n 1)"; [ -n "$h" ]; git branch -q keep main; git branch -qf main feat; rv "${h#Reviewed: }" 5/5; want 0; git branch -qf main keep
           rv main..feat '5/5 (src/auth/f1.txt, r.txt)'; want 1; grep -q "'r.txt' is named" out.txt
           "$P" feat~0..feat > /dev/null 2>&1 || true; rv main~0..feat 5/5; want 0
           rv "$(git rev-parse main | tr 0-9a-f a-f0-9)..feat" 5/5; want 1        # a stamp of another base does not count
+          mkdir -p 'src/auth/(x)'; echo a > 'src/auth/(x)/p.txt'; git add src; git commit -qm paren; "$P" main..feat > /dev/null; rv main..feat '6/6 (src/auth/(x)/p.txt, src/auth/f1.txt)'; want 0
           echo z > src/auth/f1.txt; "$P" --local > /dev/null; rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 1/1; want 0
           rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 0/0; want 1
           [ -z "$(git status --porcelain | grep -v 'src/auth/f1.txt\|r.md\|p.md\|out.txt\|prep.txt')" ] || { git status --short; exit 1; }
@@ -965,6 +971,7 @@ jobs:
           want 1; grep -q 'the log shows 2' out.txt && grep -q 'src/auth/f3.txt' out.txt
           hook Bash "{\"command\":\"$R/scripts/git-safe.sh diff main...feat -- src/auth/f3.txt\"}"; want 0
           if grep -q 'sed -n\|pattern' .forge/logs/.review/files-read; then echo "logged more than paths"; exit 1; fi
+          rm .forge/logs/.review/files-read; hook Bash '{"command":"git diff main...feat -- src/"}'; want 0   # a folder's diff covers its files
           rm .forge/logs/.review/files-read; hook Bash '{"command":"ls"}'; want 1; "$R/scripts/review-prep.sh" main..feat --diff > /dev/null; want 0   # diffs printed by prep count
           rm .forge/logs/.review/files-read; FORGE_TOOL_LOG=off hook Read '{"file_path":"x"}'; [ ! -e .forge/logs/.review/files-read ]; echo '{bad' | "$H"
 
@@ -983,6 +990,11 @@ jobs:
           rv '[LOW] r.txt:1 - inverted -> flip (D-01)\n\n**To verify**\n\n- D-02 r.txt:2'; want 0
           rv 'D-01 dismissed: covered by the caller\nD-02 dismissed: no'; want 1; grep -q 'D-02 r' out.txt
           rv 'D-01 dismissed: covered by the caller\nD-02 dismissed: the test exists in b'; want 0
+          # a doubt noted after prep ran again on a newer head belongs to the same review; one of an unrelated branch does not
+          echo c >> r.txt; git commit -qam h2; "$P" main..feat > /dev/null; [ "$("$D" add 'r.txt:2 - later' 2>/dev/null)" = D-03 ]
+          sed -i.bak "s/main..feat/main..$(git rev-parse feat~1)/" r.md; want 1; grep -q 'D-03 r.txt:2' out.txt
+          git checkout -q -b other main; echo o > o.txt; git add o.txt; git commit -qm o; "$P" main..other > /dev/null; "$D" add 'o.txt:1 - unrelated' 2>/dev/null >/dev/null; git checkout -q feat
+          want 1; ! grep -q 'unrelated' out.txt || { cat out.txt; exit 1; }
           rv 'I looked at D-01 and D-02.'; want 1; rv '**To verify**\n\n- D-011 and D-02'; want 1
 
       - name: Added test files in no target or test plan are flagged
@@ -1030,9 +1042,12 @@ jobs:
           printf 'let package = Package(targets: [.testTarget(name: "PkgTests")])\n' > Pkg/Package.swift  # forge-allow
           git add .; git commit -qm b; git checkout -qb feat
           for f in AppTests/InTests AppTests/RefTests Sync/Deep/DeepTests Lost/LostTests Pkg/Tests/PkgTests/PTests; do echo 'x' > "$f.swift"; done; git add .; git commit -qm h  # forge-allow
-          prep() { "$R/scripts/review-prep.sh" main..feat | awk '/^-- NEW TESTS/{f=1;next} /^-- /{f=0} f'; }
+          prep() { "$R/scripts/review-prep.sh" main..feat | awk '/^-- NEW TESTS TO CHECK/{f=1;next} /^-- /{f=0} f'; }
           out="$(prep)"; printf '%s\n' "$out"
           [ "$(printf '%s\n' "$out" | grep -c 'in no target')" = 2 ] && printf '%s\n' "$out" | grep -q 'AppTests/RefTests' && printf '%s\n' "$out" | grep -q 'Lost/LostTests'
+          printf 'let package = Package(targets: [.testTarget(name: "PkgTests"), .testTarget(name: "Un", path: "Tests/Unit")])\n' > Pkg/Package.swift; mkdir -p Pkg/Tests/Unit Pkg/Tests/Odd; echo x > Pkg/Tests/Unit/UTests.swift; echo x > Pkg/Tests/Odd/OTests.swift; git add .; git commit -qm p  # forge-allow
+          out="$(prep)"; printf '%s\n' "$out" | grep -q 'OTests.*in no target' && ! printf '%s\n' "$out" | grep -q UTests || { printf '%s\n' "$out"; exit 1; }
+          away="$(mktemp -d)"; mv App.xcodeproj "$away/"; out="$(prep)"; mv "$away/App.xcodeproj" .; printf '%s\n' "$out" | grep -q 'Lost/LostTests.*not checked' || { printf '%s\n' "$out"; exit 1; }  # forge-allow: a generated project
           printf '{"testTargets":[{"target":{"name":"AppTests"}},{"enabled":false,"target":{"name":"SyncTests"}}]}' > P.xctestplan
           out="$(prep)"; printf '%s\n' "$out" | grep -q 'Sync/Deep/DeepTests.*: target SyncTests is in no enabled test plan' && ! printf '%s\n' "$out" | grep -q 'InTests' || { printf '%s\n' "$out"; exit 1; }
 

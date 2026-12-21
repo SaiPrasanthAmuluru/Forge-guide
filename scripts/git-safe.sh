@@ -32,7 +32,11 @@ banned="output open-files-in-pager ext-diff textconv exec upload-pack config-env
 # The same for a value attached to an option (`--name=/x`), and grep's pattern file (`-f<file>`,
 # `--file=<file>`), which would read patterns from any file.
 outside() { case "$1" in /*|~*|..|../*|*/..|*/../*) return 0 ;; esac; return 1; }
+# A grep pattern is text, not a path ("/api/v1"): the value after -e, or without any -e the first plain argument.
+ispat=0; next=0; [ "$sub" = grep ] && { ispat=1; for a in "$@"; do case "$a" in --) break ;; -[!-]*e*|--regexp*) ispat=0 ;; esac; done; }
 for a in "$@"; do
+  if [ "$next" = 1 ]; then next=0; continue; fi
+  if [ "$sub" = grep ]; then case "$a" in --) ispat=0 ;; -e) next=1 ;; -*) ;; *) [ "$ispat" = 1 ] && { ispat=0; continue; } ;; esac; fi
   case "$a" in
     --) ;;
     --*=*) outside "${a#*=}" && refuse "option value '$a' (outside the repository)" ;;
@@ -94,11 +98,11 @@ case "$sub" in
       esac
       pre+=("$a")
     done
-    ex=(); inc=()
+    ex=()
     if [ "${#paths[@]}" -gt 0 ] && printf '%s/\n' "${paths[@]}" | grep -Eq "$VENDOR"; then :   # asked for one of them by name
     else
       while IFS= read -r n; do [ -n "$n" ] || continue
-        ex+=(":(top,exclude,glob)**/$n/**"); inc+=(":(top,glob)**/$n/**"); done <<< "$EXCLUDE_NAMES"
+        ex+=(":(top,exclude,glob)**/$n/**"); done <<< "$EXCLUDE_NAMES"
     fi
     out="$(mktemp)" || exit 2; trap 'rm -f "$out"' EXIT
     run() { git -c core.pager=cat -c core.fsmonitor=false --no-pager grep --no-textconv "$@"; }
@@ -110,8 +114,9 @@ case "$sub" in
       run -c ${pre[@]+"${pre[@]}"} -- ${paths[@]+"${paths[@]}"} ${ex[@]+"${ex[@]}"} 2>/dev/null | awk -F: '{ print $NF "\t" $0 }' | sort -rn | head -n 20 | cut -f2- | sed 's/^/  /'
       echo; head -n 60 "$out" | cut -c1-300
     else cut -c1-600 "$out"; fi
-    if [ "${#paths[@]}" -eq 0 ] && [ "${#inc[@]}" -gt 0 ]; then
-      m="$(run -l ${pre[@]+"${pre[@]}"} -- "${inc[@]}" 2>/dev/null | wc -l | tr -d ' ')"
+    if [ "${#ex[@]}" -gt 0 ]; then
+      files() { run -l ${pre[@]+"${pre[@]}"} -- "$@" 2>/dev/null | wc -l; }
+      m=$(( $(files ${paths[@]+"${paths[@]}"}) - $(files ${paths[@]+"${paths[@]}"} "${ex[@]}") ))
       [ "$m" -eq 0 ] || echo "git-safe: $m more file(s) match in excluded folders (context/search-excludes.txt)" >&2
     fi
     exit "$rc" ;;

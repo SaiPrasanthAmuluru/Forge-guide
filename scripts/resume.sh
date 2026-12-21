@@ -32,7 +32,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
   echo "branch $(git rev-parse --abbrev-ref HEAD) at $(git log -1 --format='%h %s' 2>/dev/null | cut -c1-90)"
   if [ -f "$f" ]; then
     # headings with something filled in; the template's <placeholders> are skipped
-    awk '/^# / { next } /^## / { h = $0; next } /^[ \t]*$/ || /^<.*>?$/ || /^Keep this short/ { next } h != "" { print h; h = "" } { print }' "$f" | cut -c1-240 | head -n 40 | head -c 2600; echo
+    awk '/^# / { next } /^## / { h = $0; next } /^[ \t]*$/ || /^<[^>]*>?$/ || /^Keep this short/ { next } h != "" { print h; h = "" } { print }' "$f" | cut -c1-240 | head -n 40 | head -c 2600; echo
   else echo "no state file $f (scripts/resume.sh init${name:+ $name})"; fi
   ch="$(git status --porcelain 2>/dev/null)"
   echo "## Uncommitted files: $(printf '%s' "$ch" | grep -c .)"; printf '%s\n' "$ch" | sed '/^$/d' | cut -c1-120 | head -n 15

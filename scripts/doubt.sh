@@ -20,7 +20,9 @@ f="$d/doubts.md"
 case "${1:-}" in
   add)
     [ -n "${2:-}" ] && [ "$#" -eq 2 ] || { echo "doubt add: give the doubt as one quoted text" >&2; exit 2; }
-    n="$(grep -c '^D-[0-9]' "$f" 2>/dev/null)"; id="$(printf 'D-%02d' $(( ${n:-0} + 1 )))"
+    # numbered across all reviews here, so an id never means two doubts when a scope is widened
+    n="$(cat "$(review_root)"/*/doubts.md 2>/dev/null | sed -n 's/^D-0*\([0-9][0-9]*\).*/\1/p' | sort -n | tail -n 1)"; id="$(printf 'D-%02d' $(( ${n:-0} + 1 )))"
+    echo "noted for the review of ${d##*/}" >&2
     printf '%s\t%s\n' "$id" "$(printf '%s' "$2" | tr '\t\n' '  ')" >> "$f"; echo "$id" ;;
   list) if [ -s "$f" ]; then cat "$f"; else echo "no doubts written down for this review"; fi ;;
   *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;

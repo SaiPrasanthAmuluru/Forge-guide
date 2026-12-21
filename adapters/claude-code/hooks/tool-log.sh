@@ -34,7 +34,8 @@ except Exception: sys.exit(0)
 tool = d.get("tool_name", ""); i = d.get("tool_input") or {}; out = []
 def rel(p):
     p = os.path.realpath(os.path.join(cwd, p)); t = os.path.realpath(top)
-    return p[len(t) + 1:] if p.startswith(t + "/") else None
+    if p == t: return "*"
+    return p[len(t) + 1:] + ("/" if os.path.isdir(p) else "") if p.startswith(t + "/") else None
 if tool == "Read": out = [("read", rel(str(i.get("file_path", ""))) or "-")]
 elif tool in ("Grep", "Glob"): out = [("search", "-")]
 elif tool in ("Edit", "Write", "NotebookEdit", "MultiEdit"): out = [("edit", rel(str(i.get("file_path") or i.get("notebook_path") or "")) or "-")]
@@ -52,6 +53,7 @@ elif tool == "Bash":
                 if x.startswith("-") or ".." in x: continue
                 p = x.split(":", 1)[1] if ":" in x else x
                 r = rel(os.path.join(top, p)) if ":" in x else rel(p)
+                if ":" in x and r and (r == "*" or r.endswith("/")): continue   # show REV:folder only lists names
                 if ":" in x or os.path.exists(os.path.join(cwd, p)) or "--" in a and a.index(x) > a.index("--"): paths.append(r or "-")
             out += [("read", p) for p in paths] or [("read", "*")]
         elif cmd in ("cat", "sed", "head", "tail", "nl"):
@@ -63,6 +65,10 @@ sid = re.sub(r"[^A-Za-z0-9-]", "", str(d.get("session_id", "")))[:36] or "-"
 agent = re.sub(r"[^A-Za-z0-9-]", "", str(d.get("agent_id") or ""))[:36]
 if agent: sid += "." + agent
 now = int(time.time())
+lock = open(log + ".lock", "w")   # hooks can run at the same time
+try:
+    import fcntl; fcntl.flock(lock, fcntl.LOCK_EX)
+except Exception: pass
 with open(log, "a") as f:
     for k, p in out: f.write("%d\t%s\t%s\t%s\n" % (now, sid, k, re.sub(r"[\t\n]", " ", p)))
 cap = int(cap) if cap.isdigit() else 40
@@ -72,7 +78,9 @@ if cap and not agent and reviewing != "1" and out[0][0] in ("read", "search"):
     if "edit" not in mine and looked >= cap > looked - len(out):
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
             "Forge-guide: %d reads and searches so far and no edit yet. If this task ends in a code change, say in one line what is still unknown and why it needs more reading (it goes in the phase log), then read only that; otherwise start the change. If the task is a question or a review, carry on." % looked}}))
-if os.path.getsize(log) > 600000:   # keep the newest part
-    keep = open(log).readlines()[-3000:]; open(log + ".tmp", "w").writelines(keep); os.replace(log + ".tmp", log)
+if os.path.getsize(log) > 600000:   # keep the last day, and at least the newest part
+    old = open(log).readlines(); day = sum(int(l.split("\t")[0]) > now - 86400 for l in old if l[:1].isdigit())
+    if day * 4 > len(old) * 3 and os.path.getsize(log) < 20000000: sys.exit(0)   # nearly all recent: nothing worth cutting
+    keep = old[-max(3000, day):]; open(log + ".tmp", "w").writelines(keep); os.replace(log + ".tmp", log)
 ' "$root/files-read" "$top" "$PWD" "${FORGE_EXPLORE_CAP:-40}" "$reviewing" 2>/dev/null
 exit 0

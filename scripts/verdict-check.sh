@@ -184,7 +184,8 @@ else
   if [ -n "$highn" ] && [ "$highn" != "$sn" ]; then echo "MISMATCH: --high $highn, but the triage listed $sn HIGH-risk file(s) for this range."; exit 1; fi
   highn="$sn"
   awk -F'\t' '$1 == "high" { print $2 }' "$stamp" > "$TD/high"
-  grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+ *\([^)]*\)' "$TD/r" | tail -n 1 | sed 's/^[^(]*(//; s/)$//' | tr ',' '\n' | sed 's/[`*]//g; s/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TD/named"
+  grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+ *\(.*' "$TD/r" | tail -n 1 | awk '{ s = substr($0, index($0, "(") + 1); d = 1; o = ""   # up to the matching ")", since a path may contain a pair
+    for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (c == "(") d++; if (c == ")" && --d == 0) break; o = o c } print o }' | tr ',' '\n' | sed 's/[`*]//g; s/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TD/named"
   while IFS= read -r nf; do
     grep -qxF -e "$nf" "$TD/high" || { echo "MISMATCH: '$nf' is named as a HIGH file read, but the triage did not list it."; exit 1; }
   done < "$TD/named" || exit 1
@@ -195,7 +196,8 @@ if [ -n "$stamp" ]; then
   t0="$(awk -F'\t' '$1 == "time" { print $2; exit }' "$stamp")"; rl="$(review_root)/files-read"
   if [ -f "$rl" ] && awk -F'\t' -v t="${t0:-0}" '$1 >= t { f = 1; exit } END { exit !f }' "$rl"; then
     { awk -F'\t' '$1 == "shown" { print $2 }' "$stamp"; awk -F'\t' -v t="${t0:-0}" '$1 >= t && $3 == "read" { print $4 }' "$rl"; } | sort -u > "$TD/evid"
-    if grep -qx '\*' "$TD/evid"; then : > "$TD/unread"; else grep -vxF -f "$TD/evid" "$TD/high" > "$TD/unread" || true; fi
+    if grep -qx '\*' "$TD/evid"; then : > "$TD/unread"; else awk 'FILENAME == ARGV[1] { if ($0 ~ /\/$/) dir[$0] = 1; else e[$0] = 1; next }   # "scripts/" stands for a diff of that folder
+      $0 in e { next } { for (d in dir) if (index($0, d) == 1) next; print }' "$TD/evid" "$TD/high" > "$TD/unread"; fi
     logged=$(( sn - $(grep -c . "$TD/unread" || true) ))
   else echo "note: no files-read log for this review, so the files it says it read were not checked."; fi
 fi
@@ -214,8 +216,16 @@ elif [ -n "$highn" ] && [ "$highn" -gt 0 ]; then
   echo "MISMATCH: the triage listed $highn HIGH-risk file(s) but the review has no \"HIGH read: N/$highn\" statement."; exit 1
 fi
 # 6. Doubts written down with doubt.sh.
-if [ -n "$rdir" ] && [ -s "$rdir/doubts.md" ]; then
-  open_d="$(cut -f1 "$rdir/doubts.md" | while IFS= read -r id; do
+# Prep run again on a wider or newer head (one commit contains the other) is the same review: its doubts count too.
+: > "$TD/doubts"
+if [ -n "$rdir" ]; then
+  h1="${rdir##*/}"; h1="${h1#local-}"
+  for dd in "$(review_root)"/*/; do dd="${dd%/}"; [ -s "$dd/doubts.md" ] || continue; h2="${dd##*/}"; h2="${h2#local-}"
+    if [ "$dd" = "$rdir" ] || { ! [ "$stamp" -nt "$dd" ] && { git merge-base --is-ancestor "$h1" "$h2" || git merge-base --is-ancestor "$h2" "$h1"; } 2>/dev/null; }; then cat "$dd/doubts.md" >> "$TD/doubts"; fi
+  done
+fi
+if [ -s "$TD/doubts" ]; then
+  open_d="$(cut -f1 "$TD/doubts" | while IFS= read -r id; do
     awk -v id="$id" '
       function words(s) { return split(s, w_, /[ \t]+/) }
       /^#+ / { sec = (tolower($0) ~ /to verify/) ? "verify" : "" }
@@ -229,7 +239,7 @@ if [ -n "$rdir" ] && [ -s "$rdir/doubts.md" ]; then
   done)"
   if [ -n "$open_d" ]; then
     echo "MISMATCH: doubts written down in this review but not settled (make each a finding, a \"To verify\" entry, or \"<id> dismissed: <reason>\"):"
-    printf '%s\n' "$open_d" | while IFS= read -r id; do grep "^$id	" "$rdir/doubts.md" | tr '\t' ' ' | sed 's/^/  /'; done; exit 1
+    printf '%s\n' "$open_d" | while IFS= read -r id; do grep "^$id	" "$TD/doubts" | tr '\t' ' ' | sed 's/^/  /'; done; exit 1
   fi
 fi
 # 7. A playbook id the review cites must have been loaded (playbook.sh show, or printed by the prep
@@ -237,7 +247,7 @@ fi
 if [ -n "$rdir" ]; then
   grep -hoE '^### [A-Z]+-[0-9]+' "$here"/playbooks/*.md 2>/dev/null | sed 's/^### //' | sort -u > "$TD/ids"
   sed -E 's/(Playbook:[^|]*)\|.*/\1/' "$TD/r" | grep -oE '[A-Z]+-[0-9]+' | sort -u | grep -xF -f "$TD/ids" > "$TD/cited" || true
-  sort -u "$rdir/playbook" 2>/dev/null > "$TD/loaded" || true
+  cat "$(review_root)"/*/playbook 2>/dev/null | sort -u > "$TD/loaded" || true
   miss="$(grep -vxF -f "$TD/loaded" "$TD/cited" | tr '\n' ' ')"
   if [ -n "$miss" ]; then echo "MISMATCH: the review cites playbook entries it never loaded: $miss- read them with scripts/playbook.sh show <ID>, then check the claim."; exit 1; fi
 fi

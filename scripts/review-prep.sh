@@ -13,7 +13,7 @@
 #        add --diff to append the READ files' diffs (one report instead of a read per file)
 # Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK (the entries that match
 # the change, with the text of the best ones and of those every review loads), FOLDER RULES (AGENTS.md
-# or CLAUDE.md in a touched folder), NEW TESTS THAT NEVER RUN when there are any, TIMINGS, and DIFF with --diff.
+# or CLAUDE.md in a touched folder), NEW TESTS TO CHECK (in no target or test plan) when there are any, TIMINGS, and DIFF with --diff.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
 # Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
 #   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
@@ -117,7 +117,7 @@ for pb in "$here"/../playbooks/*.md; do
 done
 
 echo "== review-prep: $label =="
-[ "$mode" = local ] || echo "base $base   head $head   header: Reviewed: $base..$head | Pass: ... | Mode: ... | Coverage: ..."
+[ "$mode" = local ] || echo "base $base   head $head   header: Reviewed: $(git rev-parse --short=12 "$base")..$(git rev-parse --short=12 "$head") | Pass: ... | Mode: ... | Coverage: ..."
 echo
 echo "-- TRIAGE (diff-scope) --"; cat "$TD/triage.out"
 echo; echo "-- IMPACT --"; if [ "$IMPACT" = 1 ]; then cat "$TD/impact.out"; else echo "off (FORGE_IMPACT=1 to run). For a declaration the change removes or renames, run impact.sh --symbols <names>."; fi
@@ -151,7 +151,7 @@ while IFS= read -r s; do
     case "-$s-" in *"-$(basename "$pr" .sh)-"*) ( cd "$top" && bash "$pr" --new-tests "$TD/added.txt" ) ;; esac; done
 done < "$TD/stacks.txt" > "$TD/newtests.txt" 2>/dev/null
 if [ -s "$TD/newtests.txt" ]; then
-  echo; echo "-- NEW TESTS THAT NEVER RUN (project files read from the checkout) --"; cat "$TD/newtests.txt"
+  echo; echo "-- NEW TESTS TO CHECK (project files read from the checkout) --"; cat "$TD/newtests.txt"
 fi
 # Rules written for one folder, taken from the base so a change cannot rewrite the rules it is reviewed by.
 rules_rev="$base"; [ "$mode" = local ] && rules_rev=HEAD

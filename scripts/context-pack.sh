@@ -38,8 +38,8 @@ case "$1" in
     shift 2; f="$map/$name.md"; [ "$kind" = flow ] && f="$map/$name.flow.md"
     [ ! -e "$f" ] || { echo "context-pack: $f exists; edit it, then run \"context-pack.sh done\"" >&2; exit 1; }
     state_dirs && mkdir -p "$map" || exit 1
-    cov=""; for p in "$@"; do cov="$cov $(rel "$p")"; done; b="$(base_ref)"
-    { printf -- '---\nbase_ref: %s\nsnapshot_commit: %s\ncaptured_at: %s\ncovers:%s\n---\n\n' "$b" "$(git rev-parse "$b")" "$(date +%F)" "$cov"
+    cov=""; for p in "$@"; do cov="$cov${cov:+, }$(rel "$p")"; done; b="$(base_ref)"
+    { printf -- '---\nbase_ref: %s\nsnapshot_commit: %s\ncaptured_at: %s\ncovers: %s\n---\n\n' "$b" "$(git rev-parse "$b")" "$(date +%F)" "$cov"
       if [ "$kind" = flow ]; then printf '# Flow: %s\n\n- Entry points:\n- Flow, one line per hop with file:line:\n- Owner and source of truth of each state:\n- Boundaries (role, session, tenant):\n- Closest analogue, one file per layer:\n- Not traced:\n' "$name"
       else printf '# %s\n\n- Purpose:\n- Entry points (path):\n- Main types and what each owns (path):\n- Shared helpers to reuse (path):\n- Tests (path):\n- Traps:\n' "$name"; fi; } > "$f"
     echo "$f"; exit 0 ;;
@@ -63,15 +63,14 @@ for a in "$@"; do
   p="$(rel "$a")"; hit=0
   for f in "$map"/*.md; do
     [ -f "$f" ] || continue
-    # shellcheck disable=SC2046
-    for c in $(field covers "$f"); do
-      case "$p/" in "$c"/*) ;; *) case "$c/" in "$p"/*) ;; *) continue ;; esac ;; esac
+    cov=(); while IFS= read -r c; do [ -n "$c" ] && cov+=("$c"); done <<< "$(field covers "$f" | awk '{ gsub(/, /, "\n"); print }')"
+    for c in ${cov[@]+"${cov[@]}"}; do
+      [ "$p" = . ] || case "$p/" in "$c"/*) ;; *) case "$c/" in "$p"/*) ;; *) continue ;; esac ;; esac
       hit=1; case "$shown" in *"|$f|"*) break ;; esac; shown="$shown|$f|"
       echo; echo "### $(basename "$f" .md)"
       "$here/scripts/check-context-freshness.sh" "$f" 2>&1 | grep -v '^Next:'
       b="$(field base_ref "$f")"; s="$(field snapshot_commit "$f")"
-      # shellcheck disable=SC2046
-      ad="$(git -C "$top" diff --name-status --diff-filter=ADR "$s" "$b" -- $(field covers "$f") 2>/dev/null | head -n 8)"
+      ad="$(git -C "$top" diff --name-status --diff-filter=ADR "$s" "$b" -- "${cov[@]}" 2>/dev/null | head -n 8)"
       [ -z "$ad" ] || { echo "[STALE] files added, removed or moved here since the note:"; printf '%s\n' "$ad" | sed 's/^/  /'; }
       n="$(wc -c < "$f" | tr -d ' ')"; [ "$n" -le 2000 ] || echo "(note is $n bytes, over the 500-token size: cut rows)"
       awk 'NR == 1 && $0 == "---" { h = 1; next } h && $0 == "---" { h = 0; next } !h' "$f" | sed '/^$/d' | head -c 2000; echo

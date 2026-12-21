@@ -33,8 +33,8 @@ as a step is answered, batch every read.
      lines, plus any hunk that weakens an assertion. Removal-only: what did it guard, what still
      references it.
    - Read every HIGH file first and state `HIGH read: N/N`; fewer makes it partial, never a pass.
-   - Scope widens (a changed API's callers, a new commit): rerun prep on the new scope and check
-     every consumer of the changed API.
+   - Scope widens (a changed API's callers, a new commit): rerun prep on the new scope and run the
+     full checklist, not only the new question, on every consumer of the changed API.
 1. **Candidate pass on the diff text.** Several files per `git-safe.sh diff` call (about 400
    changed lines), never one read per file. Walk the categories below and list candidates:
    `file:line`, the suspicion, what would confirm it (one declaration, one call-site search,

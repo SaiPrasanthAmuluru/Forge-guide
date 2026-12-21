@@ -24,7 +24,8 @@ Optional files. Everything else in the toolkit works without them.
     regex); `FORGE_GATE=off` turns it and the PR gate off.
   - `tool-log.sh` (PostToolUse): logs the path of each file read (paths only, never contents) in
     `<state>/logs/.review/files-read`, so `verdict-check.sh` can refuse a review that says it read a
-    HIGH file it never opened. `FORGE_TOOL_LOG=off` turns it off.
+    HIGH file it never opened. After 40 reads and searches without an edit it asks the agent once to
+    say why it needs more (`FORGE_EXPLORE_CAP`, 0 for never). `FORGE_TOOL_LOG=off` turns it off.
   - `session-start.sh` (SessionStart, after compaction or resume): a short reminder of the
     workflow and the output of `scripts/resume.sh` (task, decision, changed files, open findings,
     next step), since both may have been summarised away.

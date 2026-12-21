@@ -87,7 +87,8 @@ undone. A review also never edits, stages or fixes anything; it reports.
 
 Do not list the toolkit folder or read its files up front; follow the load order above and open
 a file only when a step names it. No exploratory tool calls - every call has a purpose; get paths and line numbers back, not
-file contents; open only the range needed. Don't re-read unchanged content already in
+file contents; open only the range needed. Past about 40 reads and searches with no edit, write one line on
+what is still unknown (`scripts/phase-log.sh`, cause) before reading more. Don't re-read unchanged content already in
 context. Filter large output by keyword or a tool's structured summary, never blind
 `tail`/`head`. Keep `AGENTS.md`, this file, the constitution and the gate unedited within a session
 (they are the cacheable prefix). Fresh session per distinct task - every turn resends the

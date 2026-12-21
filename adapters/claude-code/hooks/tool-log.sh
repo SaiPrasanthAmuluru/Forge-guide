@@ -5,6 +5,9 @@
 # run), path relative to the checkout ("*" for a diff of the whole range, "-" for none). Counted as
 # read: the Read tool, git-safe.sh or git diff/show of a path, and cat, sed, head, tail or nl of a file.
 # Only paths are written, never contents or commands. Silent, never blocks: every failure exits 0.
+# It also counts the reads and searches a session makes before its first edit. At FORGE_EXPLORE_CAP of
+# them (default 40, 0 turns it off) it tells the agent once to write down why it needs more, or to
+# start; a warning, never a block. Subagents and a session whose review is in progress are not warned.
 # FORGE_TOOL_LOG=off turns it off. Needs python3.
 set -u
 [ "${FORGE_TOOL_LOG:-on}" = off ] && exit 0
@@ -21,9 +24,11 @@ except Exception: pass' 2>/dev/null)"
 . "$fh/scripts/_review_state.sh"
 if [ -z "${FORGE_REVIEW_DIR:-}" ]; then state_dirs 2>/dev/null || exit 0; fi
 root="$(review_root)"; mkdir -p "$root" 2>/dev/null || exit 0
+# a review reads on purpose: its stamp was written in the last two hours
+reviewing=0; rd="$(review_current)" && [ -n "$(find "$rd" -name 'stamp-*' -mmin -120 2>/dev/null | head -n 1)" ] && reviewing=1
 printf '%s' "$input" | python3 -I -c '
 import json, os, re, shlex, sys, time
-log, top, cwd = sys.argv[1:4]
+log, top, cwd, cap, reviewing = sys.argv[1:6]
 try: d = json.load(sys.stdin)
 except Exception: sys.exit(0)
 tool = d.get("tool_name", ""); i = d.get("tool_input") or {}; out = []
@@ -55,10 +60,19 @@ elif tool == "Bash":
     if not out: out = [("run", "-")]
 if not out: sys.exit(0)
 sid = re.sub(r"[^A-Za-z0-9-]", "", str(d.get("session_id", "")))[:36] or "-"
+agent = re.sub(r"[^A-Za-z0-9-]", "", str(d.get("agent_id") or ""))[:36]
+if agent: sid += "." + agent
 now = int(time.time())
 with open(log, "a") as f:
     for k, p in out: f.write("%d\t%s\t%s\t%s\n" % (now, sid, k, re.sub(r"[\t\n]", " ", p)))
+cap = int(cap) if cap.isdigit() else 40
+if cap and not agent and reviewing != "1" and out[0][0] in ("read", "search"):
+    mine = [l.split("\t")[2] for l in open(log) if l.split("\t")[1:2] == [sid]]
+    looked = sum(k in ("read", "search") for k in mine)
+    if "edit" not in mine and looked >= cap > looked - len(out):
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
+            "Forge-guide: %d reads and searches so far and no edit yet. If this task ends in a code change, say in one line what is still unknown and why it needs more reading (it goes in the phase log), then read only that; otherwise start the change. If the task is a question or a review, carry on." % looked}}))
 if os.path.getsize(log) > 600000:   # keep the newest part
     keep = open(log).readlines()[-3000:]; open(log + ".tmp", "w").writelines(keep); os.replace(log + ".tmp", log)
-' "$root/files-read" "$top" "$PWD" 2>/dev/null
+' "$root/files-read" "$top" "$PWD" "${FORGE_EXPLORE_CAP:-40}" "$reviewing" 2>/dev/null
 exit 0

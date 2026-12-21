@@ -112,6 +112,17 @@ jobs:
           [ "$("$R/scripts/resume.sh" | wc -c)" -le 6000 ]
           printf '{"source":"compact"}' | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-start.sh" | grep -q 'wire the settings screen'
 
+      - name: The read log warns once when a session explores past the cap without an edit
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n; echo a > f.txt; git add .; git commit -qm b
+          hook() { x="${3:-}"; [ -n "$x" ] || x='{}'; python3 -c 'import json,os,sys; d={"session_id":sys.argv[1],"cwd":os.getcwd(),"tool_name":sys.argv[2],"tool_input":{"file_path":os.path.abspath("f.txt")}}; d.update(json.loads(sys.argv[3])); print(json.dumps(d))' "$1" "$2" "$x" | FORGE_EXPLORE_CAP=3 FORGE_HOME="$R" "$R/adapters/claude-code/hooks/tool-log.sh"; }
+          [ -z "$(hook s1 Read)$(hook s1 Grep)" ]; hook s1 Read | python3 -c 'import json,sys; assert "3 reads" in json.load(sys.stdin)["hookSpecificOutput"]["additionalContext"]'
+          [ -z "$(hook s1 Read)" ] || { echo "warned twice"; exit 1; }
+          hook s2 Edit; [ -z "$(hook s2 Read)$(hook s2 Read)$(hook s2 Read)$(hook s2 Read)" ] || { echo "warned after an edit"; exit 1; }
+          a='{"agent_id":"a1"}'; [ -z "$(hook s3 Read "$a")$(hook s3 Read "$a")$(hook s3 Read "$a")$(hook s3 Read "$a")" ] || { echo "warned a subagent"; exit 1; }
+          echo b > f.txt; "$R/scripts/review-prep.sh" --local > /dev/null; [ -z "$(hook s4 Read)$(hook s4 Read)$(hook s4 Read)" ] || { echo "warned a review"; exit 1; }
+
       - name: Review workflow gives the model no GitHub access
         run: |
           set -e

@@ -37,13 +37,12 @@ analysis pass.
 
 ## Overview
 - Tasks covered: <N> (bug fixes: <n>, new features: <n>, reviews: <n>)
-- Repos/PRs touched: <list>
+- Repos/PRs touched: <count>
 
 ## Per-task summary
 
-### <Task 1 name> - <skill used> - <outcome: done/blocked/in-progress>
-- Spec: `specs/<folder>/spec.md`
-- One-line what changed and why
+### Task 1 - <task label> - <outcome: done/blocked/in-progress>
+- One line: the kind of change and why, in general words
 - Quality-gate outcome: <severities that fired>, <any suppressions and why>
 - Verdict (if a review): <Approve / Approve with comments / Request changes>, per the
   mechanical gate rule in `memory/quality-gate.md` - never softened by overall impression
@@ -101,11 +100,12 @@ that skipped a check.
 Every real finding that a human reviewer, another review agent, CI or production reported
 and our own passes did not. One row each, from `logs/findings-ledger.md`:
 
-| Finding | Caught by | Sev | Should have been caught by | Would catching it earlier have saved tokens? |
-|---|---|---|---|---|
+| # | Miss | Caught by | Sev | Should have been caught by | Would catching it earlier have saved tokens? |
+|---|---|---|---|---|---|
 
+- "Task", "Miss" and "Should have been caught by" take a label from `context/report-vocab.txt` only.
 - "Should have been caught by" names the existing check that failed to fire, or
-  `none-existed` if the gap is a missing check; the second case is a proposed rule or
+  `none existed` if the gap is a missing check; the second case is a proposed rule or
   playbook entry (draft it under Playbook activity).
 - The last column is a judgment with a reason, never a number you invented: late fixes cost
   a rework round plus a re-review; say which, using the phase ledger.
@@ -185,10 +185,9 @@ independent fixes rather than a feature/bug-fix/review task:
 ## Overview
 - Shape: ad hoc fix batch (no specs/ folder, no review pass this session)
 - Tasks covered: <n> (fixes: <n>, merge resolutions: <n>, diagnoses: <n>)
-- Repo/branch: <name>
 
 ## Fixes applied
-| File | Fix | Verified? |
+| Task | Fix (general words) | Verified? |
 |------|-----|-----------|
 | ... | ... | reading-verified / build-verified / test-verified |
 
@@ -216,6 +215,11 @@ below; a session with no spec is not exempt from that.
 
 ## Rules
 
+- **Keep the report generic.** It may be read outside the project, so it names kinds of work and
+  kinds of miss, never the code: no file, type or function names, code, ticket or PR numbers,
+  commits, links, product or people names. Details stay in the ledgers. Run
+  `scripts/report-lint.sh <report.md>` and reword until it passes. A drafted playbook entry with
+  code in it goes in a separate file, not in the report.
 - **This is a summary, not a re-review.** Don't re-analyze code while writing the report -
   pull conclusions already reached during the session.
 - **Backfill the logs, don't just summarize around them.** If `logs/token-ledger.md`,

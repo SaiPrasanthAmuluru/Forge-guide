@@ -207,6 +207,7 @@ Forge-guide/
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
 │   ├── report-metrics.sh     # reads the ledgers: tokens by type/phase, escapes, precision, playbook hits, sessions
+│   ├── report-lint.sh        # fails a session report that names code, files, ids, commits or people (context/report-vocab.txt)
 │   ├── session-ledger.sh     # one row per agent session (written by a session-end hook); refreshes logs/metrics.md
 │   ├── playbook.sh           # index / show <ID> / find <kw> / suggest "<task>" - read entries, not the file
 │   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix

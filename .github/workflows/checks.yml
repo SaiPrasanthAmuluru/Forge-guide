@@ -555,6 +555,28 @@ jobs:
           set +e; "$R/report-metrics.sh" --since yesterday >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 2 ]
           echo "D4 ok"
 
+      - name: report-lint fails a report that names code, files, ids, commits, people or free-text misses
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/report-lint.sh"; cd "$(mktemp -d)"; printf '# names\n\nzebraco\n' > deny; export FORGE_DENY_FILE="$PWD/deny"
+          cat > good.md <<'MD'
+          ### Task 1 - bug fix - done
+          - A rule held on the list but not on the deep link. See IOS-047 and scripts/report-metrics.sh. (forge-allow)
+
+          | # | Miss | Caught by | Sev | Should have been caught by |
+          |---|---|---|---|---|
+          | 1 | rule not applied on every path | human-reviewer | HIGH | review checklist |
+
+          GitHub, 1200000 tokens, 88% coverage, and/or, defaced walls.
+          MD
+          "$X" good.md
+          for bad in 'see `load`' 'in Thing.py' 'src/app/view' 'the userName field' 'a LoginScreen' 'my_value' 'call load()' 'ABC-123' 'PR 45' 'fixes #9' \
+                     'at a1b2c3d' 'mail x@y.com' 'ask @bob' 'https://a.b/c' 'for Zebraco' '### Task 2 - login page - done'; do
+            { cat good.md; printf '\n%s\n' "$bad"; } > bad.md; if "$X" bad.md > o.txt; then echo "passed: $bad"; exit 1; fi
+          done
+          sed 's/rule not applied on every path/the login thing/' good.md > bad.md; if "$X" bad.md > o.txt; then echo "free-text miss passed"; exit 1; fi
+          printf 'my_value and load()\n' > two.md; [ "$("$X" two.md | grep -c '^line 1:')" = 2 ] || { echo "a second hit on one line was dropped"; exit 1; }
+
       - name: work-item-links sorts a ticket's links and turns gaps into questions
         run: |
           set -e

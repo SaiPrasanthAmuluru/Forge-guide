@@ -542,6 +542,19 @@ jobs:
             [ -z "$(printf '{"tool_input":{"command":"%s"}}' "$c" | "$G")" ] || { echo "gated wrongly: $c"; exit 1; }; done
           echo "D1/D2 ok"
 
+      - name: The ledger scripts keep .forge/ out of the project's git
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; t="$(mktemp -d)"; cd "$t"; git init -q -b main p; cd p; git config user.email a@b; git config user.name n
+          echo a > f; git add .; git commit -qm 1; printf 'keep-me' > .git/info/exclude
+          "$R/scripts/finding-log.sh" t LOW scan true - - n >/dev/null; "$R/scripts/ledger-append.sh" t fix fast 1k 0 0 - n >/dev/null; "$R/scripts/phase-log.sh" t map 1k 1 - n >/dev/null
+          [ "$(grep -cx '.forge/' .git/info/exclude)" = 1 ] && grep -qx 'keep-me' .git/info/exclude && [ -z "$(git status --porcelain)" ] || { cat .git/info/exclude; git status --short; exit 1; }
+          git worktree add -q ../wt -b w; cd ../wt; "$R/scripts/phase-log.sh" t map 1k 1 - n >/dev/null; [ -z "$(git status --porcelain)" ]
+          rm -rf "$t/q"; git init -q "$t/q"; cd "$t/q"; "$R/scripts/waive.sh" add --file f --title t --reason r >/dev/null; [ -z "$(git status --porcelain)" ] || { echo "waive.sh left .forge visible"; exit 1; }
+          # a project that tracks .forge/ on purpose is left alone
+          git init -q "$t/s"; cd "$t/s"; mkdir .forge; echo x > .forge/spec.md; git add -f .forge; "$R/scripts/phase-log.sh" t map 1k 1 - n >/dev/null
+          if grep -qx '.forge/' .git/info/exclude; then echo "excluded a tracked folder"; exit 1; fi
+
       - name: report-metrics filters ledger rows by date and time
         run: |
           set -e

@@ -26,7 +26,7 @@ seen="$state/logs/.session-seen"
 # lock may still remove the new one on exit; that needs a holder stuck for ten seconds, and the
 # worst case is one interleaved write, so it is accepted.
 lock="$state/logs/.session-lock"
-take_lock() { mkdir -p "$state/logs" || exit 1; i=0
+take_lock() { state_dirs || exit 1; i=0
   until mkdir "$lock" 2>/dev/null; do
     i=$((i + 1))
     if [ "$i" -gt 50 ]; then mv "$lock" "$lock.stale.$$" 2>/dev/null && rm -rf "$lock.stale.$$"; i=0; fi

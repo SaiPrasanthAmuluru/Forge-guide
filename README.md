@@ -55,7 +55,8 @@ use a copy or symlink of that one file in the project root.
 much is searched and re-checked, never the severities or the verdict.
 
 **Where your project's state goes:** `<project>/.forge/` (specs, logs, session state).
-Add `.forge/` to `.git/info/exclude` if you do not want it committed.
+The scripts add `.forge/` to `.git/info/exclude` when they first create it, so it is never committed by
+accident (they leave it alone if your project already tracks it).
 
 Paste-ready prompts for any agent are in `adapters/generic/prompts.md`. Tool-specific extras
 (a packaged reviewer subagent, an optional hook) live under `adapters/` and are never required.
@@ -312,8 +313,8 @@ or by absolute path). Scripts run by absolute path from inside the project and u
 project's git.
 
 - **State stays in the project:** `.forge/specs/`, `.forge/logs/`, `.forge/session-state.md`.
-  `scripts/ledger-append.sh` creates `.forge/logs/token-ledger.md` on first use. Add `.forge/`
-  to the project's `.git/info/exclude` if you do not want it committed.
+  `scripts/ledger-append.sh` creates `.forge/logs/token-ledger.md` on first use. The
+  scripts keep `.forge/` out of git through `.git/info/exclude`.
 - **Pull requests are your decision.** The rules already say an agent never commits, pushes or
   opens a PR unless you ask. `scripts/pr-gate.sh` is an optional hook that enforces it: it
   blocks `gh pr create` / `az repos pr create` when an agent runs them. Say yes for a session

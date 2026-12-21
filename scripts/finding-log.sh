@@ -14,7 +14,7 @@ case "$3" in self-check|scan|own-review|independent-pass|human-reviewer|other-ag
 case "$4" in true|false-positive|waived) ;; *) echo "bad status" >&2; exit 1;; esac
 # shellcheck source=scripts/_state.sh disable=SC2154
 . "$(dirname "$0")/_state.sh"
-f="$state/logs/findings-ledger.md"; mkdir -p "$state/logs"
+f="$state/logs/findings-ledger.md"; state_dirs
 [ -f "$f" ] || printf '# Findings ledger\n\nAppend-only. One row per finding. Read by scripts/report-metrics.sh.\n\n| Date | Task | Severity | Found by | Status | Should have been caught by | Playbook ID | Note |\n|------|------|----------|----------|--------|----------------------------|-------------|------|\n' > "$f"
 printf '| %s | %s | %s | %s | %s | %s | %s | %s |\n' "$(date '+%F %H:%M')" "$(clean "$1")" "$2" "$3" "$4" "$(clean "$5")" "$(clean "$6")" "$(clean "$7")" >> "$f"
 echo "finding row added: $f"

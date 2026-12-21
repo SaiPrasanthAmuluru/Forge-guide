@@ -112,6 +112,8 @@ def scan(path):
     active = sum(min((b - a).total_seconds(), 300) for a, b in zip(times, times[1:])) / 60
     return dict(u=u, tools=tools, prompts=prompts, wall=wall, active=active, model=model, cwd=cwd,
                 sid=sid, start=times[0] if times else None, reads=reads, scripts=scripts)
+# The id in the ledger is the name of the transcript: a forked session starts with entries copied
+# from its parent, which still carry the id of the parent and would replace its row.
 s = scan(t)
 if not s["sid"] or s["tools"] == 0 or not s["cwd"]:
     sys.exit(0)
@@ -141,7 +143,7 @@ u = s["u"]; total = sum(u.values()) + sub_tok
 revs = "%d / %.1f min / %dk tok / %d calls" % (len(rev), sum(x[0] for x in rev) / len(rev), sum(x[1] for x in rev) / len(rev) / 1000, sum(x[2] for x in rev) / len(rev)) if rev else "0"
 print("\t".join(str(x) for x in [
     s["start"].astimezone().strftime("%Y-%m-%d %H:%M") if s["start"] else "-",
-    s["sid"][:8], os.path.basename(s["cwd"]), s["model"] or "-",
+    os.path.splitext(os.path.basename(t))[0][:8], os.path.basename(s["cwd"]), s["model"] or "-",
     "%.0f" % s["wall"], "%.0f" % s["active"], s["prompts"], s["tools"],
     u["in"] + u["cw"], u["cr"], u["out"], sub_n, sub_tok, total, path, revs,
     files_read(sorted(x for x in r if not x.startswith("logs/"))), s["cwd"]]))
@@ -157,8 +159,9 @@ PY
   # a session with nothing to log (no tool calls) is still marked handled, so catch-up skips it
   if ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add --no-refresh ) >/dev/null 2>&1; then
     ( cd "$cwd" && "$fh/scripts/session-ledger.sh" seen "$(basename "$t")" "$mark" ) >/dev/null 2>&1
-    case " $logged " in *" $cwd "*) ;; *) logged="$logged $cwd" ;; esac
+    printf '%s\n' "$logged" | grep -qxF -e "$cwd" || logged="$logged$cwd
+"   # one folder per line: a path may contain spaces
   fi
 done
-for d in $logged; do ( cd "$d" && "$fh/scripts/session-ledger.sh" refresh ) >/dev/null 2>&1; done; }
+printf '%s' "$logged" | while IFS= read -r d; do ( cd "$d" && "$fh/scripts/session-ledger.sh" refresh ) >/dev/null 2>&1; done; }
 exit 0

@@ -759,6 +759,12 @@ jobs:
           g="$(mktemp -d)"; printf '{"session_id":"x","transcript_path":"%s/tr/cur2.jsonl","cwd":"%s","hook_event_name":"SessionStart"}' "$w" "$g" | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-end.sh"
           sleep 2; [ ! -e "$g/.forge" ] || { echo "catch-up wrote into a non-git start folder"; exit 1; }
           printf '{"transcript_path":"/nope","cwd":"/nope","hook_event_name":"SessionEnd"}' | "$R/adapters/claude-code/hooks/session-end.sh"; echo "never blocks: $?"
+          # a forked session keeps its own row although its copied entries carry the parent's id
+          mk old1 > "$w/tr/fork9.jsonl"; "$R/adapters/claude-code/hooks/session-end.sh" "$w/tr/fork9.jsonl"
+          grep -q '| fork9 |' "$L" && [ "$(grep -c '| old1 |' "$L")" = 1 ] || { echo "a fork replaced its parent"; cat "$L"; exit 1; }
+          # a project path with a space still gets its report
+          sp="$(mktemp -d)/my app"; mkdir -p "$sp/tr"; git -C "$sp" init -q; mk sp1 | sed "s#\"cwd\":\"$w\"#\"cwd\":\"$sp\"#" > "$sp/tr/sp1.jsonl"
+          "$R/adapters/claude-code/hooks/session-end.sh" "$sp/tr/sp1.jsonl"; [ -s "$sp/.forge/logs/metrics.md" ] || { echo "no report for a path with a space"; exit 1; }
           echo "G1 ok"
 
       - name: Plugin copy matches the sources

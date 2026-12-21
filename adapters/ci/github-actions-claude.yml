@@ -4,8 +4,9 @@
 #
 # One-time, per repository (GitHub has no account-wide secrets for personal accounts):
 #   1. Settings > Secrets and variables > Actions > New repository secret:
-#      ANTHROPIC_API_KEY (billed per use) or CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`;
-#      check that your plan allows CI use).
+#      ANTHROPIC_API_KEY (billed per use; the one to use for a secret shared by a team) or
+#      CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`; the vendor's docs support it in CI, checked
+#      2026-12-21. It spends the subscription of the person who made it and lasts about a year).
 #   2. Settings > Actions > General > Workflow permissions: Read and write.
 #   3. Commit this file. Every opened or updated PR then gets one review comment, edited in place.
 # The diff is sent to the model provider, so use it only on repositories where that is allowed.

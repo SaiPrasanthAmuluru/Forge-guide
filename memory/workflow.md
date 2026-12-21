@@ -25,7 +25,7 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
    structure, where shared helpers and processes live, entry points, test and CI gates;
    capped ~2.5K tokens). `scripts/check-context-freshness.sh`: current (or behind but untouched in the paths it
    cites) -> use, no refresh; stale -> refresh the affected rows. Read it once per session;
-   reuse a valid `context/areas/<area>.md` flow note; missing or template -> `skills/build-context.md`. Never write code without
+   take the area's saved notes from `scripts/context-pack.sh <paths>`; missing or template -> `skills/build-context.md`. Never write code without
    the map. Then run the matching skill's Step 0 scan for the area, and record `Map
    consulted` in the spec. Order: map -> flow -> questions -> code.
 3. Map the flow the change plugs into and turn what is unclear into questions
@@ -33,7 +33,7 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
    "my understanding" to confirm, the relevant flow questions, the assumptions. Resolve
    every `[NEEDS CLARIFICATION]` marker there, not serially. Stop and ask again mid-work if
    the code contradicts the flow map or a step has two readings. For every new type, file, parameter or flag, fill the spec's "Decisions & why" (reader, existing mechanism, why not derive it, honest scope); it becomes the PR description.
-4. Pick the one matching skill file - read only that one.
+4. Pick the one matching skill file - read only that one. Between spec and task plan, stop for the developer's yes.
 5. If the change touches a shared contract, run the cross-call-site impact analysis before
    task breakdown (mandatory - `memory/quality-gate.md`; `scripts/xref.sh` or a local reference tool).
    For every declaration you change or remove, run `scripts/impact.sh --symbols <names>`; before
@@ -71,7 +71,8 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
    it is today): change only what the spec names, match the existing code, never commit or
    push unasked, and finish with a short handoff - files changed, what was left untouched,
    what was read vs not verified, how to check it, and at most one "Beyond this change" note.
-6. Update `session-state.md` briefly and log the task now (see Working agreement).
+6. Update `session-state.md` briefly (`scripts/resume.sh` prints it back; `resume.sh init pr-<n>`
+   keeps one per PR) and log the task now (see Working agreement).
 
 ## Working without interruptions
 
@@ -86,7 +87,8 @@ undone. A review also never edits, stages or fixes anything; it reports.
 
 Do not list the toolkit folder or read its files up front; follow the load order above and open
 a file only when a step names it. No exploratory tool calls - every call has a purpose; get paths and line numbers back, not
-file contents; open only the range needed. Don't re-read unchanged content already in
+file contents; open only the range needed. Past about 40 reads and searches with no edit, write one line on
+what is still unknown (`scripts/phase-log.sh`, cause) before reading more. Don't re-read unchanged content already in
 context. Filter large output by keyword or a tool's structured summary, never blind
 `tail`/`head`. Keep `AGENTS.md`, this file, the constitution and the gate unedited within a session
 (they are the cacheable prefix). Fresh session per distinct task - every turn resends the

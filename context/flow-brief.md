@@ -24,7 +24,7 @@ section, ~25 lines:
 - **State and ownership** - who owns each piece of state, the source of truth, caching and
   freshness, and who else reads or writes it (shared contracts get the cross-call-site
   check).
-- **Boundaries crossed** - permission/role, record ownership, tenant/session switch,
+- **Boundaries crossed** - permission/role, record ownership, account/session switch,
   logout mid-flow (the stack playbook has examples).
 - **Closest existing analogue** - the feature to follow, and how this one differs. List its
   vertical slice, one file per layer (view, view model, use case, repository, API, router,
@@ -57,12 +57,10 @@ traced is listed as "not traced" - never filled in by guess.
 
 ### Reuse the area note when it is still valid (context at intervals, not every time)
 
-Save the finished flow map of an area as `context/areas/<area>.md` (the same ~25 lines,
-with `base_ref`, `snapshot_commit` and `captured_at` in its frontmatter and the `file:line`
-paths cited). Next task in that area: run `scripts/check-context-freshness.sh
-context/areas/<area>.md`. `CURRENT` / `CURRENT-ENOUGH` -> reuse the note, spend the reads only
-on what the new task adds; `STALE` -> it names the cited paths that changed, re-trace only
-those hops and update the note. The note is project-specific: keep it in the project repo.
+Start with `scripts/context-pack.sh <paths>`: it prints the saved notes of that area and whether
+they still hold. `CURRENT` / `CURRENT-ENOUGH` -> reuse, spend the reads only on what the new task
+adds; `STALE` -> re-trace only the hops it names, then `context-pack.sh done <area>.flow`. No note:
+save the finished map with `context-pack.sh flow <area> <folders>` (~25 lines, paths cited).
 
 ## 2. Turn the gaps into three lists
 
@@ -84,20 +82,21 @@ type, file, parameter, flag, rule or entry point you plan, answer four things in
 1. **Reader** - what reads it, and does that reader actually change behavior? (A value
    computed for a screen that hides the control anyway has no reader.)
 2. **Existing mechanism** - is there already a process for this that other cases share
-   (e.g. every request type being cancelled the same way)? Search before adding a
+   (e.g. every record type being deleted the same way)? Search before adding a
    parallel rule; if the new thing is a special case, say why it must be.
 3. **Derive, don't pass** - can the destination work this out from data it already loads
-   (the request-details call by id)? Passing a precomputed answer through a router
+   (the call that fetches it by id)? Passing a precomputed answer through a router
    duplicates the rule and goes stale.
 4. **Honest scope** - does the name and doc comment claim no more and no less than the
-   code covers (self-cancel vs. all cancellation), so it isn't reused for the wrong case?
+   code covers (one case vs. all cases), so it isn't reused for the wrong case?
 
 A row you cannot justify becomes a question in the batched round, or the thing is not added.
 The table is reused as the PR description, so the reviewer gets the answers up front.
 
 ## 3. One batched round
 
-Ask in a single message, menu-style, 2-4 concrete options per question built from what the
+In `strict`, when an answer would change the design, ask one at a time instead
+(`context/interview.md`). Otherwise ask in a single message, menu-style, 2-4 concrete options per question built from what the
 scan found, last option open text. With a question tool, at most 4 questions per call:
 take the highest-risk ones and turn the rest into Assumptions. Structure:
 
@@ -110,7 +109,7 @@ take the highest-risk ones and turn the rest into Assumptions. Structure:
    - *Actor*: who may do this; whose record is it; what if it is someone else's?
    - *Data*: source of truth, freshness, offline, empty and error states.
    - *Sequencing*: repeat taps, concurrent triggers, cancellation, ordering.
-   - *Boundaries*: tenant/session switch or logout mid-flow.
+   - *Boundaries*: account/session switch or logout mid-flow.
    - *Contract*: which API fields are guaranteed, which can be missing.
    - *Side effects*: analytics, notifications, caches to invalidate.
    - *Compatibility*: feature flag, minimum OS, existing data.
@@ -126,8 +125,7 @@ shared contract, and the Mode is `fast`. Never skip it in `strict` while list 2 
 non-empty. Unattended: take the most reasonable reading, say which at the top of the work,
 and stop only for something that cannot be undone.
 
-Don't ask: what the spec, ticket or code already states; style the constitution or
-playbook decides; "shall I go ahead?".
+Don't ask what the spec, ticket, code, constitution or playbook already decides.
 
 ## 4. Stop and ask during the work
 

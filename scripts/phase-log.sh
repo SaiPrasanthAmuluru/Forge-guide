@@ -9,7 +9,7 @@ case "$2" in map|flow|questions|scans|generate|self-check|review|rework|report|o
   *) echo "phase must be: map flow questions scans generate self-check review rework report other" >&2; exit 1;; esac
 # shellcheck source=scripts/_state.sh disable=SC2154
 . "$(dirname "$0")/_state.sh"
-f="$state/logs/phase-ledger.md"; mkdir -p "$state/logs"
+f="$state/logs/phase-ledger.md"; state_dirs
 [ -f "$f" ] || printf '# Phase ledger\n\nAppend-only. One row per phase of a task. Read by scripts/report-metrics.sh.\n\n| Date | Task | Phase | Tokens (Δ) | Files read | Why more context was needed | Notes |\n|------|------|-------|-----------|-----------|-----------------------------|-------|\n' > "$f"
 printf '| %s | %s | %s | %s | %s | %s | %s |\n' "$(date '+%F %H:%M')" "$(clean "$1")" "$2" "$(clean "$3")" "$(clean "$4")" "$(clean "$5")" "$(clean "$6")" >> "$f"
 echo "phase row added: $f"

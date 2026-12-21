@@ -32,7 +32,8 @@ variance. Alternate the order so the first run does not always get the cold cach
 
 ## Task set (keep it small and repeatable)
 
-1. **Review replay (3 cases).** Pick three entries in `review/regressions.md`, fill in their
+1. **Review replay.** Start with the invented cases in `cases.md` (`make-case.sh` builds each one).
+   With access to the original project, also pick three entries in `review/regressions.md`, fill in their
    `base` and `head_before_fix` SHAs once, and review that range. Score recall against the
    known case. Hold some cases out: do not tune the rubric on the ones you score.
 2. **Generation with a known blast radius (2 tasks).** For example: add a case to an enum

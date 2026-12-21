@@ -10,7 +10,13 @@
 #   --suppressions FILE  waiver log; default .forge/logs/suppressions.md, else the toolkit's
 #                        logs/suppressions.md. On a PR, pass the base branch's copy: the
 #                        checkout's own log is written by the PR author.
-#   --high N             HIGH files the triage listed; the review must state "HIGH read: N/N"
+#   --high N             HIGH files the triage listed, when no stamp can exist; a stamp overrules it
+# The stamp review-prep.sh wrote for the header's range (_review_state.sh) says which files are
+# HIGH. A pass without one fails, and so does a review whose "HIGH read: N/N" count, or a file named
+# after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp. Fewer HIGH files read than listed
+# or shown by the files-read log makes the review partial: the header says so, and it
+# cannot pass the change. Every doubt written down with doubt.sh must be settled in the review,
+# and a playbook id it cites must have been loaded.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -24,7 +30,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 f=""; highn=""; json=""; supp=""
-[ $# -gt 0 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --high) highn="${2:-}"; shift 2 ;;
@@ -153,13 +159,97 @@ fi
 if [ "$approves" = 1 ] && [ "$author" = 1 ]; then
   echo "MISMATCH: an author pass (not independent) never approves."; exit 1
 fi
+# 5. Coverage, from the stamp of the reviewed range rather than from the review's own words.
+# shellcheck source=scripts/_state.sh
+. "$here/scripts/_state.sh"
+# shellcheck source=scripts/_review_state.sh
+. "$here/scripts/_review_state.sh"
+hdr="$(awk 'NF { print; exit }' "$TD/r")"; stamp=""; rdir=""
+range="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: *([^ |]+\.\.[^ |]+).*/\1/p')"
+lh="$(printf '%s' "$hdr" | sed -nE 's/^Reviewed: local changes .*@ *([0-9a-fA-F]{7,40}).*/\1/p')"
+if [ -n "$lh" ]; then
+  for d in "$(review_root)/local-$lh"*/; do [ -d "$d" ] || continue; rdir="${d%/}"; stamp="$(find "$rdir" -name 'stamp-*' ! -name '*.tmp' | head -n 1)"; break; done
+elif [ -n "$range" ]; then
+  rb="${range%%..*}"; rh="${range#*..}"; rh="${rh#.}"
+  if rdir="$(review_dir "$rh")"; then
+    for s in "$rdir"/stamp-*; do [ -f "$s" ] || continue; case "$s" in *.tmp) continue ;; esac
+      review_same "$rb" "${s##*/stamp-}" && { stamp="$s"; break; }; done
+  fi
+fi
+if [ -z "$stamp" ]; then
+  if [ "$approves" = 1 ]; then echo "MISMATCH: no review-prep.sh stamp for the range in the header, so nothing shows which HIGH files a pass had to cover; run review-prep.sh on that range first."; exit 1; fi
+  echo "note: no review-prep.sh stamp for this range; the HIGH count is the review's own word."
+else
+  sn="$(awk -F'\t' '$1 == "high_count" { print $2; exit }' "$stamp")"; sn="${sn:-0}"
+  if [ -n "$highn" ] && [ "$highn" != "$sn" ]; then echo "MISMATCH: --high $highn, but the triage listed $sn HIGH-risk file(s) for this range."; exit 1; fi
+  highn="$sn"
+  awk -F'\t' '$1 == "high" { print $2 }' "$stamp" > "$TD/high"
+  grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+ *\(.*' "$TD/r" | tail -n 1 | awk '{ s = substr($0, index($0, "(") + 1); d = 1; o = ""   # up to the matching ")", since a path may contain a pair
+    for (i = 1; i <= length(s); i++) { c = substr(s, i, 1); if (c == "(") d++; if (c == ")" && --d == 0) break; o = o c } print o }' | tr ',' '\n' | sed 's/[`*]//g; s/^[[:space:]]*//; s/[[:space:]]*$//; /^$/d' > "$TD/named"
+  while IFS= read -r nf; do
+    grep -qxF -e "$nf" "$TD/high" || { echo "MISMATCH: '$nf' is named as a HIGH file read, but the triage did not list it."; exit 1; }
+  done < "$TD/named" || exit 1
+fi
+# What was really read: diffs the prep report printed in full, plus the files-read log an adapter
+# hook writes. No log line since the stamp means no such hook, and then the claim stays a claim.
+if [ -n "$stamp" ]; then
+  t0="$(awk -F'\t' '$1 == "time" { print $2; exit }' "$stamp")"; rl="$(review_root)/files-read"
+  if [ -f "$rl" ] && awk -F'\t' -v t="${t0:-0}" '$1 >= t { f = 1; exit } END { exit !f }' "$rl"; then
+    { awk -F'\t' '$1 == "shown" { print $2 }' "$stamp"; awk -F'\t' -v t="${t0:-0}" '$1 >= t && $3 == "read" { print $4 }' "$rl"; } | sort -u > "$TD/evid"
+    if grep -qx '\*' "$TD/evid"; then : > "$TD/unread"; else awk 'FILENAME == ARGV[1] { if ($0 ~ /\/$/) dir[$0] = 1; else e[$0] = 1; next }   # "scripts/" stands for a diff of that folder
+      $0 in e { next } { for (d in dir) if (index($0, d) == 1) next; print }' "$TD/evid" "$TD/high" > "$TD/unread"; fi
+    logged=$(( sn - $(grep -c . "$TD/unread" || true) ))
+  else echo "note: no files-read log for this review, so the files it says it read were not checked."; fi
+fi
 hr="$(grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "$TD/r" | tail -n 1 | tr -d ' ')"
 if [ -n "$hr" ]; then
   hx="$(printf '%s' "$hr" | sed 's/HIGHread://; s#/.*##')"; hy="$(printf '%s' "$hr" | sed 's#.*/##')"
-  if [ "$hx" -lt "$hy" ]; then echo "MISMATCH: only $hx of $hy HIGH-risk files were read; read the rest or mark the review partial."; exit 1; fi
+  if [ "$hx" -gt "$hy" ]; then echo "MISMATCH: \"HIGH read: $hx/$hy\" counts more files than there are."; exit 1; fi
+  if [ -n "${logged:-}" ] && [ "$hx" -gt "$logged" ]; then
+    echo "MISMATCH: the review says $hx HIGH file(s) were read, the log shows $logged. Not read:"; head -n 8 "$TD/unread" | sed 's/^/  /'; exit 1; fi
+  if [ "$hx" -lt "$hy" ]; then   # a partial review: it says so, and it never passes the change
+    if [ "$approves" = 1 ]; then echo "MISMATCH: only $hx of $hy HIGH-risk files were read, so the review is partial and cannot pass the change; read the rest."; exit 1; fi
+    printf '%s' "$hdr" | grep -Eqi 'Coverage: *partial' || { echo "MISMATCH: only $hx of $hy HIGH-risk files were read; write \"Coverage: partial\" with the files not reached."; exit 1; }
+  fi
   if [ -n "$highn" ] && [ "$hy" != "$highn" ]; then echo "MISMATCH: the review counts $hy HIGH files, the triage listed $highn."; exit 1; fi
 elif [ -n "$highn" ] && [ "$highn" -gt 0 ]; then
   echo "MISMATCH: the triage listed $highn HIGH-risk file(s) but the review has no \"HIGH read: N/$highn\" statement."; exit 1
+fi
+# 6. Doubts written down with doubt.sh.
+# Prep run again on a wider or newer head (one commit contains the other) is the same review: its doubts count too.
+: > "$TD/doubts"
+if [ -n "$rdir" ]; then
+  h1="${rdir##*/}"; h1="${h1#local-}"
+  for dd in "$(review_root)"/*/; do dd="${dd%/}"; [ -s "$dd/doubts.md" ] || continue; h2="${dd##*/}"; h2="${h2#local-}"
+    if [ "$dd" = "$rdir" ] || { ! [ "$stamp" -nt "$dd" ] && { git merge-base --is-ancestor "$h1" "$h2" || git merge-base --is-ancestor "$h2" "$h1"; } 2>/dev/null; }; then cat "$dd/doubts.md" >> "$TD/doubts"; fi
+  done
+fi
+if [ -s "$TD/doubts" ]; then
+  open_d="$(cut -f1 "$TD/doubts" | while IFS= read -r id; do
+    awk -v id="$id" '
+      function words(s) { return split(s, w_, /[ \t]+/) }
+      /^#+ / { sec = (tolower($0) ~ /to verify/) ? "verify" : "" }
+      /^[ \t]*\*\*/ && !/\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ { sec = (tolower($0) ~ /^[ \t]*\*\*to verify/) ? "verify" : "" }
+      /\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ { find = 1 } /^[ \t]*$/ { find = 0 }
+      { p = index($0, id); if (!p || substr($0, p + length(id), 1) ~ /[0-9]/) next
+        rest = substr($0, p + length(id))
+        if (match(tolower(rest), /^[ \t*]*dismissed:[ \t*]*/)) { r = substr(rest, RLENGTH + 1); sub(/[ \t]+$/, "", r); if (words(r) >= 3) ok = 1 }
+        else if (find || sec == "verify") ok = 1 }
+      END { exit !ok }' "$TD/r" || printf '%s\n' "$id"
+  done)"
+  if [ -n "$open_d" ]; then
+    echo "MISMATCH: doubts written down in this review but not settled (make each a finding, a \"To verify\" entry, or \"<id> dismissed: <reason>\"):"
+    printf '%s\n' "$open_d" | while IFS= read -r id; do grep "^$id	" "$TD/doubts" | tr '\t' ' ' | sed 's/^/  /'; done; exit 1
+  fi
+fi
+# 7. A playbook id the review cites must have been loaded (playbook.sh show, or printed by the prep
+# report). Ids after the "|" of the "Playbook: <applied> | <considered>" line were only considered.
+if [ -n "$rdir" ]; then
+  grep -hoE '^### [A-Z]+-[0-9]+' "$here"/playbooks/*.md 2>/dev/null | sed 's/^### //' | sort -u > "$TD/ids"
+  sed -E 's/(Playbook:[^|]*)\|.*/\1/' "$TD/r" | grep -oE '[A-Z]+-[0-9]+' | sort -u | grep -xF -f "$TD/ids" > "$TD/cited" || true
+  cat "$(review_root)"/*/playbook 2>/dev/null | sort -u > "$TD/loaded" || true
+  miss="$(grep -vxF -f "$TD/loaded" "$TD/cited" | tr '\n' ' ')"
+  if [ -n "$miss" ]; then echo "MISMATCH: the review cites playbook entries it never loaded: $miss- read them with scripts/playbook.sh show <ID>, then check the claim."; exit 1; fi
 fi
 echo "ok: the verdict is not softer than the findings."
 exit 0

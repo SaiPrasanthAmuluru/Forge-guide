@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check-context-freshness.sh
 #
-# Cheap staleness check for cached context (context/base-snapshot.md, or any area note under
-# context/areas/ with the same frontmatter) - one git rev-parse and one
+# Cheap staleness check for cached context (context/base-snapshot.md, or any note under
+# <state>/map/ with the same frontmatter) - one git rev-parse and one
 # comparison, not a repo-wide scan. Tells the caller whether the cached snapshot is
 # still trustworthy or needs a refresh, and how far behind it is if not.
 #
@@ -54,7 +54,7 @@ BEHIND=$(git -C "$PROJECT_ROOT" rev-list --count "${SNAPSHOT_COMMIT}..${CURRENT_
 SHORT_OLD=$(git -C "$PROJECT_ROOT" rev-parse --short "$SNAPSHOT_COMMIT" 2>/dev/null || echo "$SNAPSHOT_COMMIT")
 SHORT_NEW=$(git -C "$PROJECT_ROOT" rev-parse --short "$CURRENT_COMMIT")
 
-CITED=$(grep -v '^snapshot_commit:' "$SNAPSHOT" | sed -E 's#https?://[^ )]*##g; s#<[^>]*>##g' | grep -oE '[A-Za-z0-9_@.+-]+(/[A-Za-z0-9_@.+-]+)+' | sed -E 's/\*.*$//; s/[.:,;)]+$//' | grep -E '/' | sort -u)
+CITED=$(grep -Ev '^(snapshot_commit|base_ref|covers):' "$SNAPSHOT" | sed -E 's#https?://[^ )]*##g; s#<[^>]*>##g' | grep -oE '[A-Za-z0-9_@.+-]+(/[A-Za-z0-9_@.+-]+)+' | sed -E 's/\*.*$//; s/[.:,;)]+$//' | grep -E '/' | sort -u)
 CHANGED=$(git -C "$PROJECT_ROOT" diff --name-only "${SNAPSHOT_COMMIT}..${CURRENT_COMMIT}" 2>/dev/null)
 
 HITS=""

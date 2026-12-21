@@ -13,7 +13,7 @@
 #       (case-insensitive), the worst verdict wins (Request changes > Approve with comments >
 #       No blocking findings > Approve). Writes <out.md> (findings as one-line entries, the
 #       verdict and the JSON comment, so verdict-check.sh can check it) and <out>.json.
-# Needs jq. Read-only apart from the output files. Bash 3.2 / BSD safe.
+# plan also writes the range's stamp (see _review_state.sh). Needs jq. Changes nothing else. Bash 3.2 / BSD safe.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 [ "$#" -ge 2 ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -23,7 +23,17 @@ case "$cmd" in
     base="$1"; head="${2:-HEAD}"; shift 2 2>/dev/null || shift $#
     mf=40; ml=1500
     while [ $# -gt 0 ]; do case "$1" in --files) mf="${2:-40}"; shift 2 ;; --lines) ml="${2:-1500}"; shift 2 ;; *) echo "unknown option $1" >&2; exit 2 ;; esac; done
-    "$here/scripts/diff-scope.sh" "$base" "$head" --budget 0 | awk -v mf="$mf" -v ml="$ml" '
+    TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
+    "$here/scripts/diff-scope.sh" "$base" "$head" --budget 0 > "$TD/triage" || exit 1
+    # the stamp of the whole range, which the merged review is checked against
+    # shellcheck source=scripts/_state.sh
+    . "$here/scripts/_state.sh"
+    # shellcheck source=scripts/_review_state.sh
+    . "$here/scripts/_review_state.sh"
+    high_files "$TD/triage" > "$TD/high"
+    git diff --name-only "$base...$head" > "$TD/files"; : > "$TD/shown"
+    write_stamp "$(review_key "$head")" "$(review_key "$base")" "$TD/high" "$TD/files" "$TD/shown"
+    awk -v mf="$mf" -v ml="$ml" '
       /^-- READ/ { r = 1; next }
       /^-- / || /^READ total/ { r = 0 }
       r && /tok  / {
@@ -45,7 +55,7 @@ case "$cmd" in
           out = out files[m]; sf += cnt[m]; sl += lines[m]
         }
         if (sf > 0) print "shard " s ":" out
-      }'
+      }' "$TD/triage"
     ;;
   merge)
     command -v jq >/dev/null 2>&1 || { echo "needs jq" >&2; exit 2; }
@@ -63,8 +73,11 @@ $1"; shift ;; esac; done
                   | sort_by({"CRITICAL":0,"HIGH":1,"MEDIUM":2,"LOW":3,"NIT":4}[.severity] // 5))}')" || exit 2
     printf '%s\n' "$merged" > "${out%.md}.json"
     n="$(printf '%s\n' "$files" | wc -l | tr -d ' ')"
+    # the shards' own "HIGH read: x/y" statements (<shard>.md beside <shard>.json), added up
+    hr="$(printf '%s\n' "$files" | while IFS= read -r f; do grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "${f%.json}.md" 2>/dev/null | tail -n 1; done \
+      | tr -d ' ' | sed 's/HIGHread://' | awk -F/ '{ x += $1; y += $2 } END { if (NR) printf ", HIGH read: %d/%d", x, y }')"
     {
-      echo "Reviewed: ${base:-?}..${head:-?} | Pass: independent | Mode: strict | Coverage: split into $n shards, merged"
+      echo "Reviewed: ${base:-?}..${head:-?} | Pass: independent | Mode: strict | Coverage: split into $n shards, merged$hr"
       echo
       echo "## Findings"
       echo

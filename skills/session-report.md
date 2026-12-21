@@ -25,7 +25,8 @@ report and build that section from the conversation; do not stop or invent conte
 
 - The computed numbers: run `scripts/report-metrics.sh [--since "YYYY-MM-DD HH:MM"]` once and paste its
   tables into the sections below instead of recounting by hand. It reads
-  `logs/token-ledger.md`, `logs/phase-ledger.md` and `logs/findings-ledger.md`.
+  `logs/token-ledger.md`, `logs/phase-ledger.md` and `logs/findings-ledger.md`. For numbers that leave the
+  project use `scripts/report-metrics.sh --share` (counts, severities, modes and tokens only).
 
 Don't re-run anything else to gather this - it's a summary of what already happened, not a new
 analysis pass.
@@ -37,13 +38,12 @@ analysis pass.
 
 ## Overview
 - Tasks covered: <N> (bug fixes: <n>, new features: <n>, reviews: <n>)
-- Repos/PRs touched: <list>
+- Repos/PRs touched: <count>
 
 ## Per-task summary
 
-### <Task 1 name> - <skill used> - <outcome: done/blocked/in-progress>
-- Spec: `specs/<folder>/spec.md`
-- One-line what changed and why
+### Task 1 - <task label> - <outcome: done/blocked/in-progress>
+- One line: the kind of change and why, in general words
 - Quality-gate outcome: <severities that fired>, <any suppressions and why>
 - Verdict (if a review): <Approve / Approve with comments / Request changes>, per the
   mechanical gate rule in `memory/quality-gate.md` - never softened by overall impression
@@ -101,11 +101,12 @@ that skipped a check.
 Every real finding that a human reviewer, another review agent, CI or production reported
 and our own passes did not. One row each, from `logs/findings-ledger.md`:
 
-| Finding | Caught by | Sev | Should have been caught by | Would catching it earlier have saved tokens? |
-|---|---|---|---|---|
+| # | Miss | Caught by | Sev | Should have been caught by | Would catching it earlier have saved tokens? |
+|---|---|---|---|---|---|
 
+- "Task", "Miss" and "Should have been caught by" take a label from `context/report-vocab.txt` only.
 - "Should have been caught by" names the existing check that failed to fire, or
-  `none-existed` if the gap is a missing check; the second case is a proposed rule or
+  `none existed` if the gap is a missing check; the second case is a proposed rule or
   playbook entry (draft it under Playbook activity).
 - The last column is a judgment with a reason, never a number you invented: late fixes cost
   a rework round plus a re-review; say which, using the phase ledger.
@@ -174,8 +175,7 @@ Some sessions don't fit the structure above at all - a string of independent one
 a-time compile fixes pasted in by the person after a local build, a merge-conflict
 resolution, an environment/runtime diagnosis with no ticket behind it. Forcing the full
 per-task/spec/quality-gate structure onto this shape produces a report that's mostly "not
-applicable" placeholders (a real session hit this: ~13 independent compile-error fixes plus
-one merge, with no specs/ folder opened and no review pass run at all). Use this shorter
+applicable" placeholders. Use this shorter
 form instead when there's no spec, no review pass, and the work is a batch of small
 independent fixes rather than a feature/bug-fix/review task:
 
@@ -185,10 +185,9 @@ independent fixes rather than a feature/bug-fix/review task:
 ## Overview
 - Shape: ad hoc fix batch (no specs/ folder, no review pass this session)
 - Tasks covered: <n> (fixes: <n>, merge resolutions: <n>, diagnoses: <n>)
-- Repo/branch: <name>
 
 ## Fixes applied
-| File | Fix | Verified? |
+| Task | Fix (general words) | Verified? |
 |------|-----|-----------|
 | ... | ... | reading-verified / build-verified / test-verified |
 
@@ -216,6 +215,11 @@ below; a session with no spec is not exempt from that.
 
 ## Rules
 
+- **Keep the report generic.** It may be read outside the project, so it names kinds of work and
+  kinds of miss, never the code: no file, type or function names, code, ticket or PR numbers,
+  commits, links, product or people names. Details stay in the ledgers. Run
+  `scripts/report-lint.sh <report.md>` and reword until it passes. A drafted playbook entry with
+  code in it goes in a separate file, not in the report.
 - **This is a summary, not a re-review.** Don't re-analyze code while writing the report -
   pull conclusions already reached during the session.
 - **Backfill the logs, don't just summarize around them.** If `logs/token-ledger.md`,

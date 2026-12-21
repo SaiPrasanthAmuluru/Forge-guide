@@ -26,6 +26,8 @@ if [ -z "$log" ]; then
   if [ "$(pwd -P)" = "$(cd "$here" && pwd -P)" ]; then log="$here/logs/suppressions.md"; else log=".forge/logs/suppressions.md"; fi
 fi
 header() {
+  # shellcheck source=scripts/_state.sh
+  case "$log" in .forge/*) ( . "$here/scripts/_state.sh"; state_dirs ) ;; esac
   mkdir -p "$(dirname "$log")"
   cat > "$log" <<'EOF'
 # Suppressions

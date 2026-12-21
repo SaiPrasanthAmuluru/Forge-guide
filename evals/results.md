@@ -6,6 +6,11 @@ Model: <name/version>   Toolkit version: <v>   Runs per cell: <n>   Date range: 
 | Arm | Task | Run | Tokens before | Tokens after | Delta | Tool calls | Wall time | Clarif. rounds | Known cases found / total | Findings kept / reported | Unhandled consumer areas | Helper re-implementations | Notes |
 |-----|------|-----|---------------|--------------|-------|-----------|-----------|----------------|---------------------------|--------------------------|--------------------------|---------------------------|-------|
 | A / B / C | <task> | 1 | | | | | | | | | | | |
+| C | replay S-01 | not run yet | | | | | | | | | | | |
+| C | replay S-02 | not run yet | | | | | | | | | | | |
+| C | replay S-03 | not run yet | | | | | | | | | | | |
+| C | replay S-04 | not run yet | | | | | | | | | | | |
+| C | replay S-05 | not run yet | | | | | | | | | | | |
 
 ## Summary (fill after at least three runs per cell)
 

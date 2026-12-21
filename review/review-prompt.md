@@ -22,7 +22,7 @@ Review cost is reading, and review time is tool round-trips. Read in this order,
 as a step is answered, batch every read.
 
 0. **Prep once.** `scripts/review-prep.sh <PR | URL | branch | base..head>` (`--local`,
-   `--unpushed`): triage, impact and reuse scans, playbook index, and with `--diff` the READ
+   `--unpushed`): triage, reuse scan, playbook entries, and with `--diff` the READ
    files' diffs in one report. Never re-run those scripts one by one. Read git only through
    `scripts/git-safe.sh <subcommand> ...`. Skip with a reason: closed, draft, trivially correct
    (rename, comment-only, generated, lockfile-only), or already reviewed at this head.
@@ -32,9 +32,9 @@ as a step is answered, batch every read.
      files, name NOT REACHED files as not reviewed. SKIM (tests, mocks): names and assertion
      lines, plus any hunk that weakens an assertion. Removal-only: what did it guard, what still
      references it.
-   - Read every HIGH file first and state `HIGH read: N/N`; fewer makes the review partial.
-   - Scope widens (a changed API's callers, a new commit): rerun prep on the new scope and check
-     every consumer of the changed API.
+   - Read every HIGH file first and state `HIGH read: N/N`; fewer makes it partial, never a pass.
+   - Scope widens (a changed API's callers, a new commit): rerun prep on the new scope and run the
+     full checklist, not only the new question, on every consumer of the changed API.
 1. **Candidate pass on the diff text.** Several files per `git-safe.sh diff` call (about 400
    changed lines), never one read per file. Walk the categories below and list candidates:
    `file:line`, the suspicion, what would confirm it (one declaration, one call-site search,
@@ -43,8 +43,9 @@ as a step is answered, batch every read.
    playbook entries with `scripts/playbook.sh show <ID>`; never read a playbook whole. Not
    confirmable within budget: report at Confidence: Low as untraced, never drop silently.
 3. **Write findings** from steps 1-2 only; no re-read-everything pass. Report each CRITICAL,
-   HIGH or MEDIUM as soon as it is confirmed. Never dismiss a doubt silently: verify it or list
-   it under **To verify** with file:line.
+   HIGH or MEDIUM as soon as it is confirmed. Write each doubt down when it comes
+   up (`scripts/doubt.sh add "<file:line - doubt>"`); its id ends in a finding, under **To
+   verify**, or as `D-01 dismissed: <reason>`.
 
 Every call has a purpose: paths and line numbers back, not contents; never re-read unchanged
 context; filter output by keyword; no linter runs to confirm lint-catchable issues. If a call

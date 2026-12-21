@@ -62,7 +62,8 @@ spec-gate rule that clarification markers must be resolved before task breakdown
 ## Step 5 - Confirm and summarize
 
 Report what was produced: source count used, screens/endpoints mapped, gaps flagged, open
-questions raised. This is a draft for human review, not a final spec - say so.
+questions raised. This is a draft for human review, not a final spec - say so, leave its
+Status at `draft`, and stop: planning starts on the developer's yes.
 
 ## Rules
 

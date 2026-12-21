@@ -28,10 +28,10 @@ case "$pr" in ''|*[!0-9]*) echo "PR number expected" >&2; exit 2 ;; esac
 [ -f "$rev" ] || { echo "no such review file: $rev" >&2; exit 2; }
 command -v python3 >/dev/null 2>&1 || { echo "needs python3" >&2; exit 2; }
 ident="$(FORGE_THREADS_PARSE_ONLY=1 "$here/scripts/pr-threads.sh" "$pr" 2>&1)" || { echo "$ident" >&2; exit 4; }
-tok="${FORGE_AZURE_PAT:-}"; scheme=basic
-[ -n "$tok" ] || tok="$(security find-generic-password -s forge-azure-pat -w 2>/dev/null || true)"
-[ -n "$tok" ] || { tok="${SYSTEM_ACCESSTOKEN:-}"; scheme=bearer; }
-[ -n "$tok" ] || [ "$dry" = 1 ] || { echo "no token: set FORGE_AZURE_PAT (see pr-threads.sh) or run in a pipeline with SYSTEM_ACCESSTOKEN" >&2; exit 2; }
+# shellcheck source=scripts/_ado.sh
+. "$here/scripts/_ado.sh"
+ado_token || [ "$dry" = 1 ] || { echo "$ado_no_token" >&2; exit 2; }
+ado_urls "$ident"
 
 # Is the review's verdict a pass? Computed here, never read from the agent's text alone.
 verdict_ok=0
@@ -40,14 +40,11 @@ if "$here/scripts/verdict-check.sh" "$rev" >/dev/null 2>&1; then
   case "$v" in approve*|"no blocking"*) case "$v" in "approve with"*) ;; *) verdict_ok=1 ;; esac ;; esac
 fi
 
-FORGE_ADO_TOKEN="$tok" FORGE_ADO_SCHEME="$scheme" exec python3 -I - "$rev" "$pr" "$sha" "$dry" "$ident" "$verdict_ok" <<'PY'
-import hashlib, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request, base64
+FORGE_ADO_TOKEN="$ado_tok" FORGE_ADO_SCHEME="$ado_scheme" exec python3 -I - "$rev" "$pr" "$sha" "$dry" "$ado_root" "$verdict_ok" "$ado_repo" <<'PY'
+import hashlib, json, os, re, subprocess, sys, urllib.error, urllib.request, base64
 
-rev, pr, sha, dry, ident, verdict_ok = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5], sys.argv[6] == "1"
-org, proj, repo = ident.strip().split("/", 2)
-q = lambda s: urllib.parse.quote(urllib.parse.unquote(s), safe="")
-root = os.environ.get("FORGE_AZURE_API") or "https://dev.azure.com/%s" % q(org)
-base = "%s/%s/_apis/git/repositories/%s/pullRequests/%s" % (root.rstrip("/"), q(proj), q(repo), pr)
+rev, pr, sha, dry, root, verdict_ok = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4] == "1", sys.argv[5], sys.argv[6] == "1"
+base = "%s/pullRequests/%s" % (sys.argv[7], pr)
 tok, scheme = os.environ.get("FORGE_ADO_TOKEN", ""), os.environ.get("FORGE_ADO_SCHEME", "basic")
 auth = ("Bearer " + tok) if scheme == "bearer" else ("Basic " + base64.b64encode((":" + tok).encode()).decode())
 
@@ -199,7 +196,7 @@ if dry:
 me = os.environ.get("FORGE_REVIEWER_ID", "")
 if not me:
     try:
-        me = (fetch(root.rstrip("/") + "/_apis/connectionData?api-version=7.1-preview.1").get("authenticatedUser") or {}).get("id") or ""
+        me = (fetch(root + "/_apis/connectionData?api-version=7.1-preview.1").get("authenticatedUser") or {}).get("id") or ""
     except Exception:
         me = ""
 existing = {}

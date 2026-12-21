@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # review-prep.sh - everything a review needs before the first model read, in ONE command.
-# It resolves the target, then runs the triage, impact scan, reuse scan and playbook index at the
+# It resolves the target, then runs the triage, reuse scan and playbook lookup (the impact scan only with FORGE_IMPACT=1) at the
 # same time and prints one report. One command means one permission prompt and one tool round
 # trip instead of six or more, which is where most of a review's waiting time goes.
-# Read-only (pr-range.sh may fetch the PR into private refs under refs/forge/).
+# Changes nothing in the project (pr-range.sh may fetch the PR into private refs under refs/forge/).
+# It writes the review's stamp (HIGH file list, changed files, head) under <state>/logs/.review/,
+# which verdict-check.sh reads instead of trusting the numbers in the review.
 #
 # Usage: scripts/review-prep.sh <PR number | PR URL | source-branch [target] | base..head>
 #        scripts/review-prep.sh --local        # uncommitted work (staged, unstaged, new files)
 #        scripts/review-prep.sh --unpushed     # commits not on the upstream branch yet
 #        add --diff to append the READ files' diffs (one report instead of a read per file)
 # Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK (the entries that match
-# the change; the full index on request), TIMINGS, and DIFF with --diff.
+# the change, with the text of the best ones and of those every review loads), FOLDER RULES (AGENTS.md
+# or CLAUDE.md in a touched folder), NEW TESTS TO CHECK (in no target or test plan) when there are any, TIMINGS, and DIFF with --diff.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
 # Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
 #   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
@@ -22,15 +25,21 @@ set -u
 force=0; withdiff=0; args=()
 for a in "$@"; do case "$a" in --force) force=1 ;; --diff) withdiff=1 ;; *) args+=("$a") ;; esac; done
 set -- ${args[@]+"${args[@]}"}
-[ "$#" -ge 1 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
+sdir="$here"   # _state.sh sets "here" to the toolkit root
+# shellcheck source=scripts/_state.sh
+. "$sdir/_state.sh"
+# shellcheck source=scripts/_review_state.sh
+. "$sdir/_review_state.sh"
+here="$sdir"
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
 now() { date +%s; }
 # Review cost is mostly reading. Cap the lines read in full; HIGH-risk files are always kept and the
 # rest are named under NOT REACHED. FORGE_READ_BUDGET=0 removes the cap.
 BUDGET="${FORGE_READ_BUDGET:-1500}"
-# The impact scan found nothing in 15 PRs of real use (generic names), so it is off by default.
+# The impact scan rarely finds anything a review needs (generic names match too much), so it is off by default.
 # FORGE_IMPACT=1 turns it on; impact.sh --symbols <names> stays available for a declaration you changed.
 IMPACT="${FORGE_IMPACT:-0}"
 
@@ -81,6 +90,8 @@ run() { # name command...
   n="$1"; shift
   ( s="$(now)"; "$@" > "$TD/$n.out" 2>&1; echo "$(( $(now) - s ))" > "$TD/$n.sec" ) &
 }
+if [ "$mode" = local ]; then hk="local-$(review_key HEAD)"; bk="$(review_key HEAD)"; else hk="$(review_key "$head")"; bk="$(review_key "$base")"; fi
+review_begin "$hk" 2>/dev/null || true
 start="$(now)"
 if [ "$mode" = local ]; then
   run triage "$here/diff-scope.sh" --local --budget "$BUDGET"
@@ -106,7 +117,7 @@ for pb in "$here"/../playbooks/*.md; do
 done
 
 echo "== review-prep: $label =="
-[ "$mode" = local ] || echo "base $base   head $head   header: Reviewed: $base..$head | Pass: ... | Mode: ... | Coverage: ..."
+[ "$mode" = local ] || echo "base $base   head $head   header: Reviewed: $(git rev-parse --short=12 "$base")..$(git rev-parse --short=12 "$head") | Pass: ... | Mode: ... | Coverage: ..."
 echo
 echo "-- TRIAGE (diff-scope) --"; cat "$TD/triage.out"
 echo; echo "-- IMPACT --"; if [ "$IMPACT" = 1 ]; then cat "$TD/impact.out"; else echo "off (FORGE_IMPACT=1 to run). For a declaration the change removes or renames, run impact.sh --symbols <names>."; fi
@@ -122,14 +133,43 @@ if [ -s "$TD/stacks.txt" ]; then
     | grep -E '^[A-Za-z][A-Za-z0-9_]{3,}$' | sort | uniq -c | sort -rn | head -n 60 | awk '{ printf "%s ", $2 }')"
   while IFS= read -r s; do
     echo "stack: $s - entries that match this change (full list: $here/playbook.sh index $s; text: $here/playbook.sh show <ID>)"
-    "$here/playbook.sh" suggest "$words" "$s" 2>/dev/null
+    "$here/playbook.sh" suggest "$words" "$s" 2>/dev/null | tee "$TD/sug"
+    # the text of the entries every review needs and of the three best matches, so none is a separate step
+    ids="$( { "$here/playbook.sh" always "$s"; grep -oE '^[A-Z]+-[0-9]+' "$TD/sug" | head -n 3; } | awk '!seen[$0]++' | tr '\n' ' ')"
+    # shellcheck disable=SC2086
+    if [ -n "${ids// /}" ]; then echo; echo "loaded entries: $ids"; echo; "$here/playbook.sh" show $ids -s "$s"; fi
   done < "$TD/stacks.txt"
 else
   echo "no playbook matches the changed files; skip playbooks."
 fi
+# Added test files that no target compiles: the stack probes know the project format.
+if [ "$mode" = local ]; then { git diff --name-only --diff-filter=A HEAD; git ls-files --others --exclude-standard; } > "$TD/added.txt" 2>/dev/null
+else git diff --name-only --diff-filter=A "$base...$head" > "$TD/added.txt" 2>/dev/null; fi
+top="$(git rev-parse --show-toplevel)"
+while IFS= read -r s; do
+  for pr in "$here"/probes/*.sh; do   # probes/<name>.sh serves the stacks that carry its name
+    case "-$s-" in *"-$(basename "$pr" .sh)-"*) ( cd "$top" && bash "$pr" --new-tests "$TD/added.txt" ) ;; esac; done
+done < "$TD/stacks.txt" > "$TD/newtests.txt" 2>/dev/null
+if [ -s "$TD/newtests.txt" ]; then
+  echo; echo "-- NEW TESTS TO CHECK (project files read from the checkout) --"; cat "$TD/newtests.txt"
+fi
+# Rules written for one folder, taken from the base so a change cannot rewrite the rules it is reviewed by.
+rules_rev="$base"; [ "$mode" = local ] && rules_rev=HEAD
+sed 's#/[^/]*$##' "$TD/files.txt" | awk 'NF { n = split($0, p, "/"); d = ""; for (i = 1; i <= n; i++) { d = d (i > 1 ? "/" : "") p[i]; print d } }' | sort -u > "$TD/dirs.txt"
+: > "$TD/rules.txt"
+git ls-tree -r --name-only "$rules_rev" 2>/dev/null | grep -E '/(AGENTS|CLAUDE)\.md$' | while IFS= read -r rf; do   # forge-allow: file names
+  grep -qxF -e "${rf%/*}" "$TD/dirs.txt" && printf '%s\n' "$rf"; done > "$TD/rules.txt"
+if [ -s "$TD/rules.txt" ]; then
+  echo; echo "-- FOLDER RULES (as of the base; apply each to the files under its folder) --"
+  head -n 5 "$TD/rules.txt" | while IFS= read -r rf; do echo "$rf:"; git show "$rules_rev:$rf" 2>/dev/null | head -n 60 | head -c 4000 | sed 's/^/  /'; echo; done
+  [ "$(wc -l < "$TD/rules.txt")" -le 5 ] || { echo "more, not printed:"; tail -n +6 "$TD/rules.txt" | sed 's/^/  /'; }
+fi
 echo; echo "-- TIMINGS (seconds; scans ran at the same time, total $(( $(now) - start ))) --"
 for n in triage impact reuse; do printf '%s %s  ' "$n" "$(cat "$TD/$n.sec" 2>/dev/null || echo ?)"; done; echo
 echo
+# The stamp: what the triage listed, so the review's own counts can be checked against it.
+high_files "$TD/triage.out" > "$TD/high.txt"
+: > "$TD/shown.txt"
 if [ "$withdiff" = 1 ]; then
   # READ rows end in "tok  <path>"; HIGH files come first in triage order.
   awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$TD/triage.out" > "$TD/read.txt"
@@ -137,15 +177,18 @@ if [ "$withdiff" = 1 ]; then
   # and about 100 bytes a line, so the report stays near what the triage planned to read.
   cap=$(( BUDGET > 0 ? BUDGET * 2 : 100000 )); capb=$(( BUDGET > 0 ? BUDGET * 100 : 10000000 ))
   echo; echo "-- DIFF (READ files, triage order; at most $cap lines or $capb bytes) --"
-  {
-    while IFS= read -r f; do
+  : > "$TD/diff.out"
+  while IFS= read -r f; do
+    {
       if [ "$mode" = local ]; then
         if git ls-files --error-unmatch -- "$f" >/dev/null 2>&1; then git diff -U3 --no-color HEAD -- "$f"
         elif grep -Iq . "$f" 2>/dev/null; then printf 'new file: %s\n' "$f"; sed 's/^/+/' "$f"
         else printf 'new file: %s (binary or empty, not shown)\n' "$f"; fi
       else git diff -U3 --no-color "$base...$head" -- "$f"; fi
-    done < "$TD/read.txt"
-  } > "$TD/diff.out" 2>/dev/null
+    } >> "$TD/diff.out" 2>/dev/null
+    # printed in full only when its last line is inside both caps
+    [ "$(wc -l < "$TD/diff.out")" -le "$cap" ] && [ "$(wc -c < "$TD/diff.out")" -le "$capb" ] && printf '%s\n' "$f" >> "$TD/shown.txt"
+  done < "$TD/read.txt"
   n="$(wc -l < "$TD/diff.out" | tr -d ' ')"; b="$(wc -c < "$TD/diff.out" | tr -d ' ')"
   head -n "$cap" "$TD/diff.out" | head -c "$capb"
   { [ "$n" -le "$cap" ] && [ "$b" -le "$capb" ]; } || { echo; echo "(diff cut at $cap lines / $capb bytes of $n lines / $b bytes: read the rest with git-safe.sh diff, naming the files)"; }
@@ -154,3 +197,4 @@ if [ "$withdiff" = 1 ]; then
 else
   echo "Next: read the diff of the READ files in the TRIAGE order (batches of several files per git diff call, not whole files), then confirm candidates from IMPACT and REUSE. Name what is under NOT REACHED in the review. Do not re-run these scripts."
 fi
+write_stamp "$hk" "$bk" "$TD/high.txt" "$TD/files.txt" "$TD/shown.txt" || echo "review-prep: could not write the review stamp; verdict-check will not accept a pass" >&2

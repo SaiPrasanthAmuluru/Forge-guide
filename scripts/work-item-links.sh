@@ -29,12 +29,11 @@ TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
 if [ -n "$az" ]; then
   case "$az" in ''|*[!0-9]*) echo "work item id expected" >&2; exit 2 ;; esac
   ident="$(FORGE_THREADS_PARSE_ONLY=1 "$here/scripts/pr-threads.sh" 1 2>&1)" || { echo "$ident" >&2; exit 4; }
-  pat="${FORGE_AZURE_PAT:-}"; [ -n "$pat" ] || pat="$(security find-generic-password -s forge-azure-pat -w 2>/dev/null || true)"
-  [ -n "$pat" ] || { echo "no token: set FORGE_AZURE_PAT (see pr-threads.sh)" >&2; exit 3; }
-  org="${ident%%/*}"; rest="${ident#*/}"; proj="${rest%%/*}"
-  enc() { python3 -I -c 'import sys,urllib.parse;print(urllib.parse.quote(urllib.parse.unquote(sys.argv[1]),safe=""))' "$1"; }
-  api="${FORGE_AZURE_API:-https://dev.azure.com/$(enc "$org")}/$(enc "$proj")/_apis/wit/workItems/$az"
-  get() { printf 'user = ":%s"\n' "$pat" | curl -sS --fail -K - -H 'Accept: application/json' "$1" -o "$2" 2>"$TD/err"; }
+  # shellcheck source=scripts/_ado.sh
+  . "$here/scripts/_ado.sh"
+  ado_token || { echo "$ado_no_token" >&2; exit 3; }
+  ado_urls "$ident"; api="$ado_project/_apis/wit/workItems/$az"
+  get() { ado_curl --fail "$1" -o "$2" 2>"$TD/err"; }
   get "$api?\$expand=relations&api-version=7.1" "$TD/wi.json" || { echo "cannot read work item $az: $(head -c 200 "$TD/err")" >&2; exit 4; }
   get "$api/comments?api-version=7.1-preview.4" "$TD/c.json" 2>/dev/null || echo '{}' > "$TD/c.json"
   cat "$TD/wi.json" "$TD/c.json" > "$TD/in.txt"

@@ -26,9 +26,11 @@ ${1:-}" ;;
   shift
 done
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
+SDIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 cd "$ROOT" || exit 1
-VENDOR='(^|/)(Pods|Carthage|node_modules|vendor|\.build|build|dist|DerivedData|\.venv|venv|target|__pycache__|\.next|coverage)/'
+# shellcheck source=scripts/_excludes.sh
+. "$SDIR/_excludes.sh"   # VENDOR, from context/search-excludes.txt
 TESTP='(^|/)(tests?|__tests__|spec|specs)/|[._-]tests?\.[A-Za-z]+$|[._-]spec\.[A-Za-z]+$|Tests?\.[A-Za-z]+:|(^|/)test_[^/]*\.py:|_test\.go:'
 DEFP="(func|class|struct|enum|protocol|extension|typealias|var|let|val|def|function|const|interface|type|fn|trait|object|actor)[[:space:]]+${SYM}([^A-Za-z0-9_]|$)"
 
@@ -40,7 +42,7 @@ search() { # $1 = pattern, $2 = fixed(0/1)
     if [ "$2" = "1" ]; then git grep -nI -F -- "$1" 2>/dev/null; else git grep -nI -w -- "$1" 2>/dev/null; fi
   else
     if [ "$2" = "1" ]; then grep -rnIF -- "$1" . 2>/dev/null; else grep -rnIw -- "$1" . 2>/dev/null; fi
-  fi | grep -Ev "$VENDOR"
+  fi | tee -a "$TD/raw" | grep -Ev "$VENDOR"
 }
 
 { search "$SYM" 0
@@ -67,5 +69,7 @@ show() { # $1 title, $2 file
 show "definitions" $TD/d
 show "production uses" $TD/u
 show "test uses" $TD/t
+nex="$(cut -d: -f1 "$TD/raw" | sed 's#^\./##' | grep -E "$VENDOR" | sort -u | wc -l | tr -d ' ')"
+[ "$nex" -eq 0 ] || echo "-- also named in $nex file(s) in excluded folders (context/search-excludes.txt)"
 echo "-- reminder: also check other spellings (string/selector/notification names, protocol conformances, reflection, generated code) and say how this was searched in Checks run."
 

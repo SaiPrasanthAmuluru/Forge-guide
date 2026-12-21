@@ -25,9 +25,11 @@ set -u
 MAXSYM="${IMPACT_MAX_SYMBOLS:-25}"; MAXF="${IMPACT_MAX_FILES:-6}"
 [ "$#" -ge 1 ] || { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
+SELF="$(cd "$(dirname "$0")" && pwd)/impact.sh"
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT" || exit 1
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
-VENDOR='(^|/)(Pods|Carthage|node_modules|vendor|\.build|build|dist|DerivedData|\.venv|venv|target|__pycache__|\.next|coverage)/'
+# shellcheck source=scripts/_excludes.sh
+. "$(cd "$(dirname "$SELF")" && pwd)/_excludes.sh"   # VENDOR, from context/search-excludes.txt
 TESTP='(^|/)(tests?|__tests__|spec|specs)/|[._-]tests?\.[A-Za-z]+$|[._-]spec\.[A-Za-z]+$|Tests?\.[A-Za-z]+$|(^|/)test_[^/]*\.py$|_test\.go$'
 # Names too generic to search by text; reported as skipped, never silently.
 # A name with more matching production files than this is treated as noise, not a consumer list.
@@ -53,7 +55,9 @@ else
   if [ -n "$HEAD" ]; then RANGE="$BASE $HEAD"; SRC="$HEAD"; else RANGE="$BASE"; SRC=""; fi
   MODE="diff $BASE..${HEAD:-working tree}"
   # shellcheck disable=SC2086
-  git diff --name-only $RANGE 2>/dev/null | grep -Ev "$VENDOR" > "$TD/changedfiles"
+  git diff --name-only $RANGE 2>/dev/null > "$TD/allchanged"; grep -Ev "$VENDOR" "$TD/allchanged" > "$TD/changedfiles"
+  nex="$(grep -Ec "$VENDOR" "$TD/allchanged")"
+  [ "$nex" -eq 0 ] || echo "note: $nex changed file(s) are in excluded folders and were not scanned, e.g. $(grep -Em1 "$VENDOR" "$TD/allchanged"). If that code is this project's own, add \"!<folder>\" to <state>/search-excludes.txt."
   # Working-tree mode: new files that are not tracked yet count as changes too.
   if [ -z "$SRC" ]; then git ls-files --others --exclude-standard 2>/dev/null | grep -Ev "$VENDOR" >> "$TD/untracked"; sort -u "$TD/untracked" >> "$TD/changedfiles" 2>/dev/null; fi
   [ -s "$TD/changedfiles" ] || { echo "== impact: $MODE =="; echo "No changed files in that range."; exit 0; }
@@ -192,7 +196,9 @@ fi
 : > "$TD/areas_all"; flagged=0; shown=0; noisy=""
 while IFS="$(printf '\t')" read -r n k; do
   [ "$shown" -ge "$MAXSYM" ] && break; shown=$((shown+1))
-  gg -nIw -- "$n" | grep -Ev "$VENDOR" > "$TD/hits" || true
+  gg -nIw -- "$n" > "$TD/rawhits"
+  grep -Ev "$VENDOR" "$TD/rawhits" > "$TD/hits" || true
+  nexc="$(cut -d: -f1 "$TD/rawhits" | grep -E "$VENDOR" | sort -u | wc -l | tr -d ' ')"
   # drop the declaration lines themselves
   grep -Ev "(func|var|let|class|struct|enum|protocol|actor|typealias|def|fn|function|interface|trait|val|fun|case)[[:space:]]+$n([^A-Za-z0-9_]|$)" "$TD/hits" > "$TD/uses" || true
   cut -d: -f1 "$TD/uses" | sort -u > "$TD/files"
@@ -215,6 +221,7 @@ while IFS="$(printf '\t')" read -r n k; do
   flag=""; if [ "$npo" -gt 0 ]; then flag="  <- consumers in untouched files"; flagged=$((flagged+1)); fi
   if [ "$k" = removed ] && [ "$((npo+nto))" -gt 0 ]; then flag="  <- REMOVED but still referenced"; fi
   echo "-- $n [$k]: production $np files ($npo outside the change), tests $nt files ($nto outside)$flag"
+  [ "$nexc" -eq 0 ] || echo "     also named in $nexc file(s) in excluded folders (context/search-excludes.txt)"
   if [ "$npo" -gt 0 ]; then
     sed -E -e 's#^([^/]+/[^/]+)/.*#\1#' -e t -e 's#^[^/]*$#(root)#' "$TD/pout" | sort | uniq -c | sort -rn | head -n 6 | sed -E 's/^ *([0-9]+) (.*)$/     area \2: \1 files/'
     head -n "$MAXF" "$TD/pout" | sed 's/^/     /'

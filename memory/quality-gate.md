@@ -81,7 +81,7 @@ that a CRITICAL/HIGH in a high-risk area can be missed - that is the trade, not 
   "verified" if it was only read; don't undersell something actually reproduced.
 - **Disclose partial coverage.** Oversized diff: review highest-risk files first
   (auth/tokens, persistence, concurrency, permission/capability config, shared hooks) and name the files not
-  reached. Tests: name exactly which targets/suites ran - "1302 passed, 3 failed" is
+  reached. Tests: name exactly which targets/suites ran - "N passed, 3 failed" is
   misleading if it describes two of the three targets covering the diff.
 - **Estimates are guesses unless measured.** Say so. A number carried over or re-split from
   another source must be disclosed as inherited, not presented as freshly derived.

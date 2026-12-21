@@ -55,7 +55,8 @@ use a copy or symlink of that one file in the project root.
 much is searched and re-checked, never the severities or the verdict.
 
 **Where your project's state goes:** `<project>/.forge/` (specs, logs, session state).
-Add `.forge/` to `.git/info/exclude` if you do not want it committed.
+The scripts add `.forge/` to `.git/info/exclude` when they first create it, so it is never committed by
+accident (they leave it alone if your project already tracks it).
 
 Paste-ready prompts for any agent are in `adapters/generic/prompts.md`. Tool-specific extras
 (a packaged reviewer subagent, an optional hook) live under `adapters/` and are never required.
@@ -137,18 +138,22 @@ handling **rule staleness** as a codebase evolves. It does this without heavy ce
 
 ## Token budget
 
-Rules loaded before any work starts, estimated at ~4 bytes per token:
+What an agent reads before any project file, from `scripts/token-budget.sh` (file sizes at about 4
+bytes per token, so an estimate; lint fails when a path goes over its budget):
 
-| | Before (estimate) | After (estimate) |
+| Path | Tokens | Budget |
 |---|---|---|
-| Generation task (entry file + constitution + gate + 1 skill + playbook + context-scan) | ~17.7K | ~12.5K with the playbook index, 3 matching entries, `flow-brief.md` (~1.5K) and the codebase map (~2.5K when built) - about -29%; the map is the deliberate cost of not generating blind |
-| Review (entry file + constitution + gate + review prompt + playbook) | ~18.4K | ~9.5K with the index and 3 matching entries (about -48%) |
+| Every session, and all a lite task needs (`AGENTS.md`) | ~0.7K | 1.0K |
+| Full generation, worst case (workflow, constitution, gate, flow brief, one skill) | ~10.4K | 10.5K |
+| Review (the review prompt) | ~2.4K | 2.5K |
+| Review, every situational file loaded | ~4.6K | 5.0K |
 
-Biggest single item: the playbook was ~8.4K tokens read whole; its index is ~0.85K and each
-entry ~0.25K, so a task touching three domains pays ~1.6K. These are file-size estimates,
-not measured session totals - `logs/token-ledger.md` is where the real numbers go, and
-`evals/` is the protocol for turning them into a with/without comparison (tokens per task,
-recall on known issues, false positives).
+On top of that come the codebase map (up to ~2.5K, once per session), playbook entries (~0.2K each)
+and what the scripts print. The agent's own system prompt and tools are usually far larger than all of
+this, so the saving to look for is in what gets read and repeated during the work. The session ledger
+records the context size at the first edit and at its largest; `evals/` is the protocol for a
+with/without comparison (tokens per task, recall on known issues, false positives). No such run is
+recorded yet.
 
 ## Layout
 
@@ -170,6 +175,11 @@ Forge-guide/
 │   ├── context-scan.md       # already-exists / already-fixed checks + snapshot caching logic
 │   ├── base-snapshot.md      # the codebase map: read in full first, every generation task (project-specific)
 │   ├── flow-brief.md         # generation: map the existing flow, one batched question round, stop-and-ask triggers
+│   ├── report-vocab.txt     # the fixed labels a session report may use
+│   ├── interview.md          # strict generation: open design decisions one at a time, a recommended answer each, five at most
+│   ├── router.md            # which file or script answers what, ~300 tokens; printed by context-pack.sh
+│   ├── search-excludes.txt  # folders the code searches leave out (dependencies, build output), in one place
+│   ├── deny.example.txt     # format of a personal deny list (employer, colleague, module names); the real one stays out of the repo
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
 ├── review/
 │   ├── review-prompt.md      # the review rubric (~2K tokens): flow, checks, severities, gate, output
@@ -177,6 +187,7 @@ Forge-guide/
 │   └── regressions.md        # past review misses as replayable cases; replayed only when the rubric changes
 ├── evals/
 │   ├── README.md             # A/B protocol: tokens per task, recall, false positives (measure, do not estimate)
+│   ├── cases.md              # invented review cases with their answers; make-case.sh builds each as a small repository
 │   └── results.md            # results table template
 ├── skills/
 │   ├── new-feature.md        # context-scan → clarify → impact-analysis → build → verify
@@ -197,21 +208,25 @@ Forge-guide/
 │   ├── pr-range.sh           # PR number or branch -> exact base/head commits, no checkout
 │   ├── neutrality-check.sh   # fails if a core file names a specific agent or stack (those belong in adapters/ and playbooks/)
 │   ├── local-changes.sh      # what is uncommitted/unpushed in this checkout, and the commands to review it
+│   ├── resume.sh             # task, last decision, changed files, open findings, next step in < 1.5K tokens
+│   ├── context-pack.sh       # router + the saved notes of the touched areas + are they still true (.forge/map/, local)
 │   ├── map-probe.sh          # stack-neutral fact sheet (shape, scope, tests, gates) used to build the map
 │   ├── xref.sh               # dependency-free call-site finder for the cross-call-site check
 │   ├── impact.sh             # consumers of every declaration you change/remove, flagged when in untouched files
 │   ├── reuse-scan.sh         # existing extensions/helpers: find before writing, flag re-implementation after
 │   ├── probes/swift.sh       # optional stack extras; add probes/<stack>.sh for others
 │   ├── pr-gate.sh            # optional hook: stops the agent opening PRs itself (the developer decides)
+│   ├── shortcuts.sh          # lists the "shortcut: ... - redo when ..." markers, all or added since a base
 │   ├── ledger-append.sh      # one-command token-ledger row (per task)
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
 │   ├── report-metrics.sh     # reads the ledgers: tokens by type/phase, escapes, precision, playbook hits, sessions
+│   ├── report-lint.sh        # fails a session report that names code, files, ids, commits or people (context/report-vocab.txt)
 │   ├── session-ledger.sh     # one row per agent session (written by a session-end hook); refreshes logs/metrics.md
 │   ├── playbook.sh           # index / show <ID> / find <kw> / suggest "<task>" - read entries, not the file
 │   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only
-│   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
+│   ├── review-prep.sh        # one command for review prep: triage + reuse + matching playbook entries + the stamp verdict-check reads (impact with FORGE_IMPACT=1)
 │   ├── pr-since-review.sh    # since Forge's last review of a PR: head, rebased?, files changed, its open threads
 │   ├── review-poll.sh        # on a schedule: review new open PRs on this machine, save the reviews (no posting unless --post)
 │   ├── review-post-ado.sh    # post a review on an Azure DevOps PR: threads on changed lines, one summary thread, never votes
@@ -222,6 +237,7 @@ Forge-guide/
 │   ├── token-budget.sh       # tokens each load path costs (context/load-profiles.txt); lint fails over budget
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
 │   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
+│   ├── doubt.sh              # write a review doubt down; verdict-check fails until each is a finding, to verify or dismissed
 │   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites
 │   ├── drift-check.sh
 │   ├── verify-spec.sh        # fails until criteria pass; re-runs final-check and verdict-check itself, writes a stamp
@@ -280,6 +296,9 @@ kept as cases in `review/regressions.md` (R-10, a request id in a log, has no ch
 
 ## Impact and reuse scans (the two context-building checks)
 
+Generation runs both; in a review the impact scan is off by default (generic names match too much),
+and `impact.sh --symbols <name>` is used for a declaration the change removes or renames.
+
 Two local, read-only scripts turn "check the impact on existing flows" and "check whether
 a helper already exists" into steps with output, so they are not skipped under pressure.
 
@@ -309,8 +328,8 @@ or by absolute path). Scripts run by absolute path from inside the project and u
 project's git.
 
 - **State stays in the project:** `.forge/specs/`, `.forge/logs/`, `.forge/session-state.md`.
-  `scripts/ledger-append.sh` creates `.forge/logs/token-ledger.md` on first use. Add `.forge/`
-  to the project's `.git/info/exclude` if you do not want it committed.
+  `scripts/ledger-append.sh` creates `.forge/logs/token-ledger.md` on first use. The
+  scripts keep `.forge/` out of git through `.git/info/exclude`.
 - **Pull requests are your decision.** The rules already say an agent never commits, pushes or
   opens a PR unless you ask. `scripts/pr-gate.sh` is an optional hook that enforces it: it
   blocks `gh pr create` / `az repos pr create` when an agent runs them. Say yes for a session
@@ -370,7 +389,8 @@ not yet on live hosts). `adapters/github-actions/` is an alternative GitHub-only
 bits, the neutrality check and the dash check. No secrets involved.
 
 `adapters/generic/prompts.md` has paste-ready prompts that work in any agent. `adapters/claude-code/`
-holds a read-only reviewer subagent and a hook that stops an agent opening PRs by itself. Add one
+holds a read-only reviewer subagent, a hook that stops an agent opening PRs by itself and one that
+logs which files were read, so a review cannot claim files it never opened. Add one
 for another tool by wiring only: where it reads instructions (point it at `AGENTS.md`), how it
 starts a separate reviewer context, how it limits tools. Before a PR, record the review in the
 "Independent pass" line of the spec's `verification.md`.

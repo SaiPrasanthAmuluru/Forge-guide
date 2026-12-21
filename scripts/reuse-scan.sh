@@ -22,9 +22,11 @@ set -u
 MAX="${REUSE_MAX:-20}"
 [ "$#" -ge 1 ] || { sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
+SELF="$(cd "$(dirname "$0")" && pwd)/reuse-scan.sh"
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT" || exit 1
 TD="$(mktemp -d)"; trap 'rm -rf "$TD"' EXIT
-VENDOR='(^|/)(Pods|Carthage|node_modules|vendor|\.build|build|dist|DerivedData|\.venv|venv|target|__pycache__|\.next|coverage)/'
+# shellcheck source=scripts/_excludes.sh
+. "$(cd "$(dirname "$SELF")" && pwd)/_excludes.sh"   # VENDOR, from context/search-excludes.txt
 TESTP='(^|/)(tests?|__tests__|spec|specs)/|[._-]tests?\.[A-Za-z]+$|Tests?\.[A-Za-z]+$'
 # The index is a cache. It lives outside the checkout (so a read-only reviewer or a clean
 # `git status` is never disturbed): $FORGE_STATE/context if set, else a per-project temp folder.

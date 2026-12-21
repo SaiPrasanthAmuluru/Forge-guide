@@ -74,7 +74,7 @@ those thoroughly, and explicitly state which files were not reached and why. A d
 partial review is honest; an undisclosed one is actively misleading.
 
 The same discipline applies to test runs. If only some of the relevant test
-targets/suites were actually run, say exactly which ones - a result like "1302 passed, 3
+targets/suites were actually run, say exactly which ones - a result like "N passed, 3
 failed" is misleading if it's silently the state of two targets out of three that cover
 the diff, presented as if it describes the whole branch. Name what ran and what didn't,
 the same way an oversized-diff review names what wasn't reached.

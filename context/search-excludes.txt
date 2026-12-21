@@ -1,0 +1,21 @@
+# Folders with code this project does not own. impact.sh, reuse-scan.sh and git-safe.sh grep leave them
+# out of their results and say how many files matched there, so nothing is hidden silently.
+# One folder name per line, matched at any depth; "*" stands for any characters. A project adds its own
+# names in <state>/search-excludes.txt, and takes one back with "!name", for example "!Packages" when
+# that folder holds first-party modules. A change inside an excluded folder is reported, not scanned.
+Pods
+Packages
+Carthage
+*.xcframework
+node_modules
+vendor
+.build
+build
+dist
+DerivedData
+.venv
+venv
+target
+__pycache__
+.next
+coverage

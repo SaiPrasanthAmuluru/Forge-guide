@@ -43,8 +43,7 @@ Read the item for one category when a candidate needs its full wording.
 15. **Documentation completeness** - non-trivial new public API surface without a doc
     comment (LOW); a doc comment that no longer matches the code after this diff (MEDIUM -
     wrong is worse than absent). Also compare the PR description / commit message against
-    the diff: a stated scope the code contradicts (e.g. "open requests" while the code also
-    allows approved ones) is MEDIUM.
+    the diff: a stated scope the code contradicts (narrower or wider than what it does) is MEDIUM.
 16. **Permission & capability configuration** - see the stack playbook; treat with source
     code rigor, not "just config."
 17. **Security** - input validation, auth checks, secrets/credentials (never hardcoded,
@@ -61,7 +60,7 @@ Read the item for one category when a candidate needs its full wording.
 20. **Design altitude & ownership** - for each new public type, parameter, flag, file or
     service the diff introduces: why does it belong here, who should own this decision,
     could it be avoided or kept internal? Where ownership or permission is decided from
-    data ("this action is self-only"), is it checked against the loaded record rather than
+    data ("only the owner may do this"), is it checked against the loaded record rather than
     inferred from an absent id? A design question the diff cannot answer is a
     MEDIUM finding at Confidence: Low or Medium, worded as the question to be answered;
     waivable like any MEDIUM. A design the author wrote is the likeliest to pass

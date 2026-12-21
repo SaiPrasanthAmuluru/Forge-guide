@@ -1,0 +1,58 @@
+# Fixed words for session reports, read by scripts/report-lint.sh. kind<TAB>label. A report names
+# what kind of thing happened with these labels, never the code, file, ticket or person involved.
+# Add a label here when none fits; keep it about the kind of mistake, not about a product.
+# task: the "Task" column and "### Task <n> - <label> - <outcome>" headings
+task	bug fix
+task	new feature
+task	refactor
+task	api integration
+task	merge
+task	review
+task	report
+task	diagnosis
+task	other
+# miss: the "Miss" column
+miss	rule not applied on every path
+miss	sibling instance not checked
+miss	consumer of a changed contract
+miss	value without a reader
+miss	argument dropped at a new call site
+miss	ownership or permission inferred
+miss	stale or seeded state kept
+miss	ordering or concurrency
+miss	work on the wrong thread
+miss	error path or fallback
+miss	old behaviour lost in a rewrite
+miss	existing helper not used
+miss	missing or wrong test
+miss	test never runs
+miss	design question not raised
+miss	platform or design parity
+miss	build or configuration
+miss	accessibility or localization
+miss	claim not verified
+miss	description does not match the change
+miss	naming or hygiene
+miss	other
+# stage: the "Should have been caught by" column
+stage	map
+stage	flow brief
+stage	impact scan
+stage	reuse scan
+stage	self-check
+stage	quality gate
+stage	review checklist
+stage	playbook entry
+stage	independent pass
+stage	final check
+stage	tests
+stage	none existed
+# word: mixed-case names that are not code
+word	GitHub
+word	GitLab
+word	DevOps
+word	JavaScript
+word	TypeScript
+word	SwiftUI # forge-allow
+word	macOS
+word	iOS # forge-allow

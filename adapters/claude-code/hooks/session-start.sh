@@ -11,8 +11,10 @@ Forge-guide reminder (context was compacted or resumed):
 - ${fh:-\$FORGE_HOME}/AGENTS.md still applies: the four rules and the path. A lite task needs
   only final-check; a full-path task follows ${fh:-\$FORGE_HOME}/memory/workflow.md (spec gate,
   map -> flow -> questions -> code, scans, final-check, independent review).
-- Re-read .forge/session-state.md (or session-state.md in the toolkit) for where the task stands;
-  re-read a file before editing it rather than trusting the summary.
+- Where the task stands is printed below; keep .forge/session-state.md current. Re-read a file
+  before editing it rather than trusting the summary.
 - Before finishing: ${fh:-\$FORGE_HOME}/scripts/final-check.sh --local must be clean for the current state.
 - Never commit, push or open a PR unless the developer asked for that exact action.
 MSG
+[ -n "$fh" ] && [ -x "$fh/scripts/resume.sh" ] && { echo; "$fh/scripts/resume.sh" 2>/dev/null; }
+exit 0

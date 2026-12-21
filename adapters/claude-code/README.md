@@ -18,12 +18,17 @@ Optional files. Everything else in the toolkit works without them.
 - `settings.json` - registers `scripts/pr-gate.sh` as a PreToolUse hook that stops the agent from
   opening a pull request by itself (the developer decides). Merge its `hooks` block into
   `~/.claude/settings.json`, then check `/hooks`. `FORGE_ALLOW_PR=on` lets one session through.
-  The same block registers four hooks from `hooks/` (they need `FORGE_HOME` set):
+  The same block registers five hooks from `hooks/` (they need `FORGE_HOME` set):
   - `command-gate.sh` (PreToolUse): `git commit`, `git push` and `xcodebuild` always ask for your
     approval, even under an allow rule. `FORGE_GATED_COMMANDS` replaces the list (an extended
     regex); `FORGE_GATE=off` turns it and the PR gate off.
+  - `tool-log.sh` (PostToolUse): logs the path of each file read (paths only, never contents) in
+    `<state>/logs/.review/files-read`, so `verdict-check.sh` can refuse a review that says it read a
+    HIGH file it never opened. After 40 reads and searches without an edit it asks the agent once to
+    say why it needs more (`FORGE_EXPLORE_CAP`, 0 for never). `FORGE_TOOL_LOG=off` turns it off.
   - `session-start.sh` (SessionStart, after compaction or resume): a short reminder of the
-    workflow and of `session-state.md`, since the rules may have been summarised away.
+    workflow and the output of `scripts/resume.sh` (task, decision, changed files, open findings,
+    next step), since both may have been summarised away.
   - `stop-final-check.sh` (Stop): the agent cannot finish while uncommitted changes have not
     passed `final-check.sh --local` in their current state (a clean run leaves a stamp in the git
     directory). It blocks once per turn; `FORGE_STOP_GATE=off` turns it off.
@@ -88,7 +93,7 @@ nothing is added to the repos. It only runs while the Mac is awake and you are l
    toolkit path):
 
    ```bash
-   claude -p --model sonnet --max-turns 40 --allowedTools "Read Grep Glob Bash(<TOOLKIT>/scripts/git-safe.sh:*) Bash(<TOOLKIT>/scripts/review-prep.sh:*) Bash(<TOOLKIT>/scripts/pr-range.sh:*) Bash(<TOOLKIT>/scripts/playbook.sh:*)"
+   claude -p --model sonnet --max-turns 40 --allowedTools "Read Grep Glob Bash(<TOOLKIT>/scripts/git-safe.sh:*) Bash(<TOOLKIT>/scripts/review-prep.sh:*) Bash(<TOOLKIT>/scripts/pr-range.sh:*) Bash(<TOOLKIT>/scripts/playbook.sh:*) Bash(<TOOLKIT>/scripts/doubt.sh:*)"
    ```
 
 3. Try it by hand first: `<TOOLKIT>/scripts/review-poll.sh --dry-run`, then without `--dry-run`.

@@ -98,7 +98,7 @@ jobs:
             PR title and description: .forge-context/pr.json. Existing threads: .forge-context/threads.jsonl. Previous summary comment: .forge-context/summary.json (empty on a first review).
             You have no GitHub access. Your final message is the complete review and nothing else; a later step posts it.
           claude_args: >-
-            --allowedTools "Read,Grep,Glob,Bash(${{ github.workspace }}/.forge-guide/scripts/git-safe.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/review-prep.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/playbook.sh:*)"
+            --allowedTools "Read,Grep,Glob,Bash(${{ github.workspace }}/.forge-guide/scripts/git-safe.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/review-prep.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/playbook.sh:*),Bash(${{ github.workspace }}/.forge-guide/scripts/doubt.sh:*)"
             --disallowedTools "Read(//proc/**),Read(//sys/**),Read(~/**),Grep(//proc/**),Glob(//proc/**)"
 
       # No model from here on. The review is the agent's final message in the action's execution log.

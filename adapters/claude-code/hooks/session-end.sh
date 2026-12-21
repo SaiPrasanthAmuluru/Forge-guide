@@ -76,6 +76,7 @@ def ts(s):
 def scan(path):
     """usage summed once per message id, tool calls, prompts, timestamps, toolkit files read"""
     seen = {}; tools = 0; prompts = 0; times = []; model = ""; cwd = ""; sid = ""; reads = set(); scripts = set()
+    first = 0; peak = 0; rounds = []; last = {}   # context size at the first edit and at its largest; tokens per prompt
     for o in entries(path):
         if o.get("timestamp"):
             x = ts(o["timestamp"]);  times.append(x) if x else None
@@ -85,11 +86,15 @@ def scan(path):
             mid = m.get("id") or o.get("uuid")
             if m.get("usage"):
                 seen[mid] = (m["usage"], m.get("model") or model)
+                g = m["usage"]; fresh = (g.get("input_tokens") or 0) + (g.get("cache_creation_input_tokens") or 0)
+                ctx = fresh + (g.get("cache_read_input_tokens") or 0); peak = max(peak, ctx)
+                if rounds: last[mid] = (len(rounds) - 1, fresh + (g.get("output_tokens") or 0))
             model = m.get("model") or model
             for c in m.get("content") or []:
                 if isinstance(c, dict) and c.get("type") == "tool_use":
                     tools += 1
                     inp = c.get("input") or {}
+                    if not first and c.get("name") in ("Edit", "Write", "MultiEdit", "NotebookEdit"): first = peak and ctx
                     p = str(inp.get("file_path") or "")
                     if fh and p.startswith(fh + "/"):
                         reads.add(p[len(fh) + 1:])
@@ -99,19 +104,23 @@ def scan(path):
                             if w.startswith(fh + "/scripts/"):
                                 scripts.add(os.path.basename(w))
         elif o.get("type") == "user" and not o.get("isSidechain") and isinstance(m.get("content"), str):
-            prompts += 1
+            prompts += 1; rounds.append(0)
     u = {"in": 0, "cw": 0, "cr": 0, "out": 0}
     for usage, _ in seen.values():
         u["in"] += usage.get("input_tokens") or 0
         u["cw"] += usage.get("cache_creation_input_tokens") or 0
         u["cr"] += usage.get("cache_read_input_tokens") or 0
         u["out"] += usage.get("output_tokens") or 0
+    for i, n in last.values(): rounds[i] += n
     times = sorted(x for x in times if x)
     wall = (times[-1] - times[0]).total_seconds() / 60 if len(times) > 1 else 0
     # active time: gaps over 5 minutes are the developer away, not work
     active = sum(min((b - a).total_seconds(), 300) for a, b in zip(times, times[1:])) / 60
     return dict(u=u, tools=tools, prompts=prompts, wall=wall, active=active, model=model, cwd=cwd,
-                sid=sid, start=times[0] if times else None, reads=reads, scripts=scripts)
+                sid=sid, start=times[0] if times else None, reads=reads, scripts=scripts,
+                first=first, peak=peak, rounds=[x for x in rounds if x])
+# The id in the ledger is the name of the transcript: a forked session starts with entries copied
+# from its parent, which still carry the id of the parent and would replace its row.
 s = scan(t)
 if not s["sid"] or s["tools"] == 0 or not s["cwd"]:
     sys.exit(0)
@@ -141,10 +150,12 @@ u = s["u"]; total = sum(u.values()) + sub_tok
 revs = "%d / %.1f min / %dk tok / %d calls" % (len(rev), sum(x[0] for x in rev) / len(rev), sum(x[1] for x in rev) / len(rev) / 1000, sum(x[2] for x in rev) / len(rev)) if rev else "0"
 print("\t".join(str(x) for x in [
     s["start"].astimezone().strftime("%Y-%m-%d %H:%M") if s["start"] else "-",
-    s["sid"][:8], os.path.basename(s["cwd"]), s["model"] or "-",
+    os.path.splitext(os.path.basename(t))[0][:8], os.path.basename(s["cwd"]), s["model"] or "-",
     "%.0f" % s["wall"], "%.0f" % s["active"], s["prompts"], s["tools"],
     u["in"] + u["cw"], u["cr"], u["out"], sub_n, sub_tok, total, path, revs,
-    files_read(sorted(x for x in r if not x.startswith("logs/"))), s["cwd"]]))
+    files_read(sorted(x for x in r if not x.startswith("logs/"))),
+    "%d / %d" % (s["first"], s["peak"]),
+    "%d / %d" % (sum(s["rounds"]) / len(s["rounds"]), max(s["rounds"])) if s["rounds"] else "-", s["cwd"]]))
 PY
 )" || continue
   cwd="$(printf '%s' "$row" | awk -F'\t' '{ print $NF }')"
@@ -157,8 +168,9 @@ PY
   # a session with nothing to log (no tool calls) is still marked handled, so catch-up skips it
   if ( cd "$cwd" && printf '%s\n' "$row" | "$fh/scripts/session-ledger.sh" add --no-refresh ) >/dev/null 2>&1; then
     ( cd "$cwd" && "$fh/scripts/session-ledger.sh" seen "$(basename "$t")" "$mark" ) >/dev/null 2>&1
-    case " $logged " in *" $cwd "*) ;; *) logged="$logged $cwd" ;; esac
+    printf '%s\n' "$logged" | grep -qxF -e "$cwd" || logged="$logged$cwd
+"   # one folder per line: a path may contain spaces
   fi
 done
-for d in $logged; do ( cd "$d" && "$fh/scripts/session-ledger.sh" refresh ) >/dev/null 2>&1; done; }
+printf '%s' "$logged" | while IFS= read -r d; do ( cd "$d" && "$fh/scripts/session-ledger.sh" refresh ) >/dev/null 2>&1; done; }
 exit 0

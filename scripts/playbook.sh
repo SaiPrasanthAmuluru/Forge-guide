@@ -12,6 +12,10 @@
 #   scripts/playbook.sh find  <keyword> [stack]    # entries whose text mentions keyword
 #   scripts/playbook.sh suggest "<task>" [stack]   # entries ranked by the task's words (title
 #                                                  # hits count 3, body hits 1); top 8 with scores
+#   scripts/playbook.sh always [stack]             # ids every review loads: the playbook's
+#                                                  # "always-in-review:" comment line
+# While a review is in progress (review-prep.sh ran), `show` notes the ids it printed, and
+# scripts/verdict-check.sh lets the review cite only those.
 #
 # `stack` is the playbook file name without .md (e.g. ios-swift). Omit it to search every
 # playbook except _template.md.
@@ -24,7 +28,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PLAYBOOK_DIR="$REPO_ROOT/playbooks"
 
 usage() {
-  sed -n '2,18p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,22p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
   exit 2
 }
 
@@ -73,6 +77,7 @@ case "$cmd" in
 
   show)
     ids=()
+    loaded=()
     stack=""
     while [ $# -gt 0 ]; do
       case "$1" in
@@ -95,8 +100,22 @@ case "$cmd" in
           found=1
         fi
       done < <(playbook_files "$stack")
-      [ "$found" -eq 1 ] || echo "(no entry with ID $id)" >&2
+      if [ "$found" -eq 1 ]; then loaded+=("$id"); else echo "(no entry with ID $id)" >&2; fi
     done
+    # shellcheck source=scripts/_state.sh
+    . "$REPO_ROOT/scripts/_state.sh"
+    # shellcheck source=scripts/_review_state.sh
+    . "$REPO_ROOT/scripts/_review_state.sh"
+    if [ "${#loaded[@]}" -gt 0 ] && rdir="$(review_current)"; then
+      printf '%s\n' "${loaded[@]}" >> "$rdir/playbook" 2>/dev/null || true
+    fi
+    ;;
+
+  always)
+    require_stack "${1:-}"
+    while IFS= read -r f; do
+      sed -n 's/^<!-- always-in-review:\(.*\)-->.*/\1/p' "$f" | tr -s ' ' '\n' | sed '/^$/d'
+    done < <(playbook_files "${1:-}")
     ;;
 
   find)

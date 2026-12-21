@@ -16,6 +16,7 @@
       "Bash(<TOOLKIT>/scripts/local-changes.sh:*)",
       "Bash(<TOOLKIT>/scripts/playbook.sh:*)",
       "Bash(<TOOLKIT>/scripts/verdict-check.sh:*)",
+      "Bash(<TOOLKIT>/scripts/doubt.sh:*)",
       "Bash(<TOOLKIT>/scripts/pr-threads.sh:*)"
     ],
     "additionalDirectories": [
@@ -34,6 +35,17 @@
           {
             "type": "command",
             "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/command-gate.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/tool-log.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
           }
         ]
       }

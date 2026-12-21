@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # review-prep.sh - everything a review needs before the first model read, in ONE command.
-# It resolves the target, then runs the triage, impact scan, reuse scan and playbook index at the
+# It resolves the target, then runs the triage, reuse scan and playbook lookup (the impact scan only with FORGE_IMPACT=1) at the
 # same time and prints one report. One command means one permission prompt and one tool round
 # trip instead of six or more, which is where most of a review's waiting time goes.
 # Changes nothing in the project (pr-range.sh may fetch the PR into private refs under refs/forge/).

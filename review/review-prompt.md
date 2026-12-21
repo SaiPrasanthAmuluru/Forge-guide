@@ -22,7 +22,7 @@ Review cost is reading, and review time is tool round-trips. Read in this order,
 as a step is answered, batch every read.
 
 0. **Prep once.** `scripts/review-prep.sh <PR | URL | branch | base..head>` (`--local`,
-   `--unpushed`): triage, impact and reuse scans, playbook index, and with `--diff` the READ
+   `--unpushed`): triage, reuse scan, playbook entries, and with `--diff` the READ
    files' diffs in one report. Never re-run those scripts one by one. Read git only through
    `scripts/git-safe.sh <subcommand> ...`. Skip with a reason: closed, draft, trivially correct
    (rename, comment-only, generated, lockfile-only), or already reviewed at this head.

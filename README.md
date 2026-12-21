@@ -138,18 +138,22 @@ handling **rule staleness** as a codebase evolves. It does this without heavy ce
 
 ## Token budget
 
-Rules loaded before any work starts, estimated at ~4 bytes per token:
+What an agent reads before any project file, from `scripts/token-budget.sh` (file sizes at about 4
+bytes per token, so an estimate; lint fails when a path goes over its budget):
 
-| | Before (estimate) | After (estimate) |
+| Path | Tokens | Budget |
 |---|---|---|
-| Generation task (entry file + constitution + gate + 1 skill + playbook + context-scan) | ~17.7K | ~12.5K with the playbook index, 3 matching entries, `flow-brief.md` (~1.5K) and the codebase map (~2.5K when built) - about -29%; the map is the deliberate cost of not generating blind |
-| Review (entry file + constitution + gate + review prompt + playbook) | ~18.4K | ~9.5K with the index and 3 matching entries (about -48%) |
+| Every session, and all a lite task needs (`AGENTS.md`) | ~0.7K | 1.0K |
+| Full generation, worst case (workflow, constitution, gate, flow brief, one skill) | ~10.4K | 10.5K |
+| Review (the review prompt) | ~2.4K | 2.5K |
+| Review, every situational file loaded | ~4.6K | 5.0K |
 
-Biggest single item: the playbook was ~8.4K tokens read whole; its index is ~0.85K and each
-entry ~0.25K, so a task touching three domains pays ~1.6K. These are file-size estimates,
-not measured session totals - `logs/token-ledger.md` is where the real numbers go, and
-`evals/` is the protocol for turning them into a with/without comparison (tokens per task,
-recall on known issues, false positives).
+On top of that come the codebase map (up to ~2.5K, once per session), playbook entries (~0.2K each)
+and what the scripts print. The agent's own system prompt and tools are usually far larger than all of
+this, so the saving to look for is in what gets read and repeated during the work. The session ledger
+records the context size at the first edit and at its largest; `evals/` is the protocol for a
+with/without comparison (tokens per task, recall on known issues, false positives). No such run is
+recorded yet.
 
 ## Layout
 
@@ -220,7 +224,7 @@ Forge-guide/
 │   ├── playbook.sh           # index / show <ID> / find <kw> / suggest "<task>" - read entries, not the file
 │   ├── doctor.sh             # checks tools, FORGE_HOME and the git host API; lists every problem with its fix
 │   ├── diff-scope.sh         # review pre-filter: read order, skips, budget - from numstat only
-│   ├── review-prep.sh        # one command for review prep: triage + impact + reuse + playbook index, run together
+│   ├── review-prep.sh        # one command for review prep: triage + reuse + matching playbook entries + the stamp verdict-check reads (impact with FORGE_IMPACT=1)
 │   ├── pr-since-review.sh    # since Forge's last review of a PR: head, rebased?, files changed, its open threads
 │   ├── review-poll.sh        # on a schedule: review new open PRs on this machine, save the reviews (no posting unless --post)
 │   ├── review-post-ado.sh    # post a review on an Azure DevOps PR: threads on changed lines, one summary thread, never votes
@@ -289,6 +293,9 @@ is recorded in a `verification.md` checkbox that `verify-spec.sh` checks. Review
 kept as cases in `review/regressions.md` (R-10, a request id in a log, has no check yet).
 
 ## Impact and reuse scans (the two context-building checks)
+
+Generation runs both; in a review the impact scan is off by default (generic names match too much),
+and `impact.sh --symbols <name>` is used for a declaration the change removes or renames.
 
 Two local, read-only scripts turn "check the impact on existing flows" and "check whether
 a helper already exists" into steps with output, so they are not skipped under pressure.

@@ -7,3 +7,4 @@ logs/metrics.*
 logs/.session-*
 logs/.review/
 /map/
+/resume/

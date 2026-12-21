@@ -202,6 +202,7 @@ Forge-guide/
 │   ├── pr-range.sh           # PR number or branch -> exact base/head commits, no checkout
 │   ├── neutrality-check.sh   # fails if a core file names a specific agent or stack (those belong in adapters/ and playbooks/)
 │   ├── local-changes.sh      # what is uncommitted/unpushed in this checkout, and the commands to review it
+│   ├── resume.sh             # task, last decision, changed files, open findings, next step in < 1.5K tokens
 │   ├── context-pack.sh       # router + the saved notes of the touched areas + are they still true (.forge/map/, local)
 │   ├── map-probe.sh          # stack-neutral fact sheet (shape, scope, tests, gates) used to build the map
 │   ├── xref.sh               # dependency-free call-site finder for the cross-call-site check

@@ -71,7 +71,8 @@ one section of `memory/quality-gate-detail.md` when applying a check in depth;
    it is today): change only what the spec names, match the existing code, never commit or
    push unasked, and finish with a short handoff - files changed, what was left untouched,
    what was read vs not verified, how to check it, and at most one "Beyond this change" note.
-6. Update `session-state.md` briefly and log the task now (see Working agreement).
+6. Update `session-state.md` briefly (`scripts/resume.sh` prints it back; `resume.sh init pr-<n>`
+   keeps one per PR) and log the task now (see Working agreement).
 
 ## Working without interruptions
 

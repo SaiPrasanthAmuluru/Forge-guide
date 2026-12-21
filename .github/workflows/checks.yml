@@ -98,6 +98,20 @@ jobs:
           for i in 1 2 3; do "$C" note "m$i" src/pay > /dev/null; awk 'BEGIN { for (i = 0; i < 60; i++) print "- row src/pay/card.txt:1 one line of a note" }' >> ".forge/map/m$i.md"; done
           b="$("$C" src/pay | wc -c)"; [ "$b" -lt 8400 ] || { echo "pack is $b bytes"; exit 1; }
 
+      - name: resume.sh says where the work stands in under 1,500 tokens
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; echo a > f.txt; git add .; git commit -qm first
+          "$R/scripts/resume.sh" | grep -q 'no state file'; s="$("$R/scripts/resume.sh" init)"; "$R/scripts/resume.sh" > o; ! grep -q '<' o || { echo "printed a placeholder"; cat o; exit 1; }
+          sed -i.bak 's/^<the single next action.*/wire the settings screen/' "$s"; echo b > f.txt
+          mkdir -p .forge/specs/001; printf '[HIGH] f.txt:1 - lost update\n[MEDIUM] f.txt:2 - old waiver: W-001\n\nVerdict: Request changes\n' > .forge/specs/001/review.md
+          "$R/scripts/resume.sh" > o; for w in 'wire the settings screen' 'Uncommitted files: 2' 'lost update' 'Request changes'; do grep -q "$w" o || { echo "missing: $w"; cat o; exit 1; }; done
+          if grep -q 'W-001' o; then echo "a waived finding is not open"; exit 1; fi; p="$("$R/scripts/resume.sh" init pr-7)"; echo 'check the retry path' >> "$p"; "$R/scripts/resume.sh" pr-7 | grep -q 'check the retry path'; "$R/scripts/resume.sh" list | grep -qx pr-7
+          if "$R/scripts/resume.sh" ../x 2>/dev/null; then exit 1; fi
+          awk 'BEGIN { for (i = 0; i < 400; i++) print "a long line about something that was decided at some point in the work" }' >> "$s"; for i in $(seq 1 80); do echo x > "file-with-a-long-name-$i.txt"; done
+          [ "$("$R/scripts/resume.sh" | wc -c)" -le 6000 ]
+          printf '{"source":"compact"}' | FORGE_HOME="$R" "$R/adapters/claude-code/hooks/session-start.sh" | grep -q 'wire the settings screen'
+
       - name: Review workflow gives the model no GitHub access
         run: |
           set -e

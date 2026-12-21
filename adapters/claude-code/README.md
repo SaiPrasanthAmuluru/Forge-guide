@@ -26,7 +26,8 @@ Optional files. Everything else in the toolkit works without them.
     `<state>/logs/.review/files-read`, so `verdict-check.sh` can refuse a review that says it read a
     HIGH file it never opened. `FORGE_TOOL_LOG=off` turns it off.
   - `session-start.sh` (SessionStart, after compaction or resume): a short reminder of the
-    workflow and of `session-state.md`, since the rules may have been summarised away.
+    workflow and the output of `scripts/resume.sh` (task, decision, changed files, open findings,
+    next step), since both may have been summarised away.
   - `stop-final-check.sh` (Stop): the agent cannot finish while uncommitted changes have not
     passed `final-check.sh --local` in their current state (a clean run leaves a stamp in the git
     directory). It blocks once per turn; `FORGE_STOP_GATE=off` turns it off.

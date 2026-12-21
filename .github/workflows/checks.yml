@@ -804,14 +804,18 @@ jobs:
           rv main..feat 5/5; want 1; grep -q 'no review-prep.sh stamp' out.txt
           "$P" main..feat --diff > prep.txt; want 0
           rv main..feat 2/2; want 1 --high 2; want 1; grep -q 'the triage listed 5' out.txt   # an invented count, passed on the command line too
-          rv main..feat 4/5; want 1
+          rv main..feat 4/5; want 1; rv main..feat 6/5; want 1
+          # partial: accepted only when it says so and does not pass the change
+          sed 's/Verdict: Approve/Verdict: Request changes/; s#6/5#4/5#' r.md > p.md; cp p.md r.md; want 1; grep -q 'Coverage: partial' out.txt
+          sed 's/Coverage: full/Coverage: partial (f5 not reached)/' p.md > r.md; want 0
+          sed 's/Request changes/No blocking findings/' r.md > p.md; cp p.md r.md; want 1; grep -q 'cannot pass the change' out.txt
           rv "$(git rev-parse --short main)..$(git rev-parse --short feat)" 5/5; want 0
           rv main..feat '5/5 (src/auth/f1.txt, r.txt)'; want 1; grep -q "'r.txt' is named" out.txt
           "$P" feat~0..feat > /dev/null 2>&1 || true; rv main~0..feat 5/5; want 0
           rv "$(git rev-parse main | tr 0-9a-f a-f0-9)..feat" 5/5; want 1        # a stamp of another base does not count
           echo z > src/auth/f1.txt; "$P" --local > /dev/null; rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 1/1; want 0
           rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 0/0; want 1
-          [ -z "$(git status --porcelain | grep -v 'src/auth/f1.txt\|r.md\|out.txt\|prep.txt')" ] || { git status --short; exit 1; }
+          [ -z "$(git status --porcelain | grep -v 'src/auth/f1.txt\|r.md\|p.md\|out.txt\|prep.txt')" ] || { git status --short; exit 1; }
 
       - name: review-prep skips drafts and restricted targets and flags self review
         run: |

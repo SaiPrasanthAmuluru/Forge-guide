@@ -13,7 +13,8 @@
 #   --high N             HIGH files the triage listed, when no stamp can exist; a stamp overrules it
 # The stamp review-prep.sh wrote for the header's range (_review_state.sh) says which files are
 # HIGH. A pass without one fails, and so does a review whose "HIGH read: N/N" count, or a file named
-# after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp.
+# after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp. Fewer HIGH files read than listed
+# makes the review partial: the header says so, and it cannot pass the change.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -27,7 +28,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 f=""; highn=""; json=""; supp=""
-[ $# -gt 0 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --high) highn="${2:-}"; shift 2 ;;
@@ -189,7 +190,11 @@ fi
 hr="$(grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "$TD/r" | tail -n 1 | tr -d ' ')"
 if [ -n "$hr" ]; then
   hx="$(printf '%s' "$hr" | sed 's/HIGHread://; s#/.*##')"; hy="$(printf '%s' "$hr" | sed 's#.*/##')"
-  if [ "$hx" -lt "$hy" ]; then echo "MISMATCH: only $hx of $hy HIGH-risk files were read; read the rest or mark the review partial."; exit 1; fi
+  if [ "$hx" -gt "$hy" ]; then echo "MISMATCH: \"HIGH read: $hx/$hy\" counts more files than there are."; exit 1; fi
+  if [ "$hx" -lt "$hy" ]; then   # a partial review: it says so, and it never passes the change
+    if [ "$approves" = 1 ]; then echo "MISMATCH: only $hx of $hy HIGH-risk files were read, so the review is partial and cannot pass the change; read the rest."; exit 1; fi
+    printf '%s' "$hdr" | grep -Eqi 'Coverage: *partial' || { echo "MISMATCH: only $hx of $hy HIGH-risk files were read; write \"Coverage: partial\" with the files not reached."; exit 1; }
+  fi
   if [ -n "$highn" ] && [ "$hy" != "$highn" ]; then echo "MISMATCH: the review counts $hy HIGH files, the triage listed $highn."; exit 1; fi
 elif [ -n "$highn" ] && [ "$highn" -gt 0 ]; then
   echo "MISMATCH: the triage listed $highn HIGH-risk file(s) but the review has no \"HIGH read: N/$highn\" statement."; exit 1

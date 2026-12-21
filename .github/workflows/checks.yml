@@ -546,6 +546,18 @@ jobs:
             [ -z "$(printf '{"tool_input":{"command":"%s"}}' "$c" | "$G")" ] || { echo "gated wrongly: $c"; exit 1; }; done
           echo "D1/D2 ok"
 
+      - name: report-metrics --share prints numbers only, never names, notes or files
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; cd "$(mktemp -d)"; git init -q .; mkdir -p .forge/logs
+          "$R/scripts/ledger-append.sh" "Zebra login" fix strict 12k 1 0 "IOS-001" "zebra note" >/dev/null; "$R/scripts/ledger-append.sh" "Zebra two" zebrawork zebramode 3k 0 0 - - >/dev/null  # forge-allow
+          "$R/scripts/phase-log.sh" "Zebra login" review 5k 3 "zebra cause" n >/dev/null; "$R/scripts/finding-log.sh" "Zebra login" HIGH ci true "zebra check" "IOS-001" "zebra" >/dev/null  # forge-allow
+          printf '2026-12-10 10:00\ts1\tzebra-app\tm\t9\t5\t1\t4\t100\t1000\t50\t0\t0\t1150\tlite\t0\tscripts/zebra.sh\n' | "$R/scripts/session-ledger.sh" add --no-refresh
+          "$R/scripts/report-metrics.sh" --share > s.md 2>/dev/null; if grep -niE 'zebra|IOS-|\.sh' s.md; then echo "a name leaked"; exit 1; fi  # forge-allow
+          grep -q '| fix | 1 | 1 | 12000 |' s.md && grep -q '| other | 1 | 1 | 3000 |' s.md && grep -q '| strict | 1 | 1 | 12000 |' s.md && grep -q '| HIGH | 1 | 0 | 0 |' s.md && grep -q '1 sessions' s.md || { cat s.md; exit 1; }
+          "$R/scripts/report-metrics.sh" --share --since 2999-01-01 2>/dev/null | grep -q 'No sessions in this period'
+          "$R/scripts/report-metrics.sh" 2>/dev/null | grep -q 'Zebra login'
+
       - name: The ledger scripts keep .forge/ out of the project's git
         run: |
           set -e

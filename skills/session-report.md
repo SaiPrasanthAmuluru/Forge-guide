@@ -25,7 +25,8 @@ report and build that section from the conversation; do not stop or invent conte
 
 - The computed numbers: run `scripts/report-metrics.sh [--since "YYYY-MM-DD HH:MM"]` once and paste its
   tables into the sections below instead of recounting by hand. It reads
-  `logs/token-ledger.md`, `logs/phase-ledger.md` and `logs/findings-ledger.md`.
+  `logs/token-ledger.md`, `logs/phase-ledger.md` and `logs/findings-ledger.md`. For numbers that leave the
+  project use `scripts/report-metrics.sh --share` (counts, severities, modes and tokens only).
 
 Don't re-run anything else to gather this - it's a summary of what already happened, not a new
 analysis pass.

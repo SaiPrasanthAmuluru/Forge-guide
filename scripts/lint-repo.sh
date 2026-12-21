@@ -5,7 +5,8 @@
 # Usage: scripts/lint-repo.sh [--fast]     --fast skips the Markdown style pass
 # Checks, in order: shell syntax, shellcheck, codespell, markdownlint, long dashes,
 #   relative Markdown links, version pins (check-pins.sh), neutrality, size budget of the always-loaded files, and an optional
-#   personal deny list (one regex per line in $FORGE_DENY_FILE, default ~/.forge/deny.txt, kept out of the repo).
+#   personal deny list (one regex per line in $FORGE_DENY_FILE, default ~/.forge/deny.txt, kept out of
+#   the repo; context/deny.example.txt shows the format).
 # Needs: codespell, shellcheck, markdownlint (npm i -g markdownlint-cli). A missing tool FAILS the
 # run (set FORGE_LINT_SKIP_MISSING=1 to downgrade that to a warning on a throwaway machine).
 # Exit 0 only when every check passes. Bash 3.2 / BSD safe.
@@ -75,8 +76,11 @@ scripts/token-budget.sh --check | sed 's/^/  /' || fail "a load path is over its
 deny="${FORGE_DENY_FILE:-$HOME/.forge/deny.txt}"
 if [ -f "$deny" ]; then
   echo "-- personal deny list"
+  # comments and blank lines are not patterns (an empty pattern would match every line)
+  pat="$(mktemp)"; grep -vE '^[[:space:]]*(#|$)' "$deny" > "$pat"
   # shellcheck disable=SC2086
-  if grep -niEf "$deny" $files 2>/dev/null | head -5 | grep .; then fail "deny-list match (employer or private names)"; fi
+  if [ -s "$pat" ] && grep -niE -f "$pat" $files 2>/dev/null | head -5 | grep .; then fail "deny-list match (employer or private names)"; fi
+  rm -f "$pat"
 fi
 echo
 [ "$bad" = 0 ] && echo "lint-repo: all checks passed." || { echo "lint-repo: FAILED."; exit 1; }

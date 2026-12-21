@@ -170,6 +170,8 @@ Forge-guide/
 │   ├── context-scan.md       # already-exists / already-fixed checks + snapshot caching logic
 │   ├── base-snapshot.md      # the codebase map: read in full first, every generation task (project-specific)
 │   ├── flow-brief.md         # generation: map the existing flow, one batched question round, stop-and-ask triggers
+│   ├── report-vocab.txt     # the fixed labels a session report may use
+│   ├── deny.example.txt     # format of a personal deny list (employer, colleague, module names); the real one stays out of the repo
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
 ├── review/
 │   ├── review-prompt.md      # the review rubric (~2K tokens): flow, checks, severities, gate, output

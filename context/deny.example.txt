@@ -1,0 +1,13 @@
+# Example of a personal deny list. Copy it to ~/.forge/deny.txt (never into a repo) and replace the
+# placeholders. One extended regex per line, matched without regard to case; blank lines and lines
+# starting with "#" are ignored. scripts/lint-repo.sh and scripts/report-lint.sh fail on a match.
+# FORGE_DENY_FILE names another file.
+#
+# employer and product names
+example-employer
+example-product
+# colleagues
+firstname[ .]lastname
+# module, class and field names that only exist in your work code
+ExampleInternalModule
+example_internal_field

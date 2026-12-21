@@ -555,6 +555,16 @@ jobs:
           set +e; "$R/report-metrics.sh" --since yesterday >/dev/null 2>&1; rc=$?; set -e; [ "$rc" = 2 ]
           echo "D4 ok"
 
+      - name: Personal deny list fails lint on a match and ignores comments and blank lines
+        run: |
+          set -e
+          t="$(mktemp -d)"; printf '# a comment\n\n%s\n' "zebr""abrand" > "$t/deny"
+          run() { set +e; FORGE_DENY_FILE="$t/deny" FORGE_LINT_SKIP_MISSING=1 scripts/lint-repo.sh --fast > "$t/out" 2>&1; set -e; }
+          run; if grep -q 'deny-list match' "$t/out"; then echo "matched a comment or a blank line"; tail -5 "$t/out"; exit 1; fi
+          grep -q -e '-- personal deny list' "$t/out"
+          printf '\nby Zebr%s\n' abrand >> README.md; run; git checkout -q -- README.md 2>/dev/null || sed -i.bak '$d' README.md
+          grep -q 'deny-list match' "$t/out" || { echo "a listed name passed"; exit 1; }
+
       - name: report-lint fails a report that names code, files, ids, commits, people or free-text misses
         run: |
           set -e

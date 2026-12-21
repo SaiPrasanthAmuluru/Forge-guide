@@ -182,6 +182,7 @@ Forge-guide/
 │   └── regressions.md        # past review misses as replayable cases; replayed only when the rubric changes
 ├── evals/
 │   ├── README.md             # A/B protocol: tokens per task, recall, false positives (measure, do not estimate)
+│   ├── cases.md              # invented review cases with their answers; make-case.sh builds each as a small repository
 │   └── results.md            # results table template
 ├── skills/
 │   ├── new-feature.md        # context-scan → clarify → impact-analysis → build → verify

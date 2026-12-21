@@ -123,6 +123,18 @@ jobs:
           a='{"agent_id":"a1"}'; [ -z "$(hook s3 Read "$a")$(hook s3 Read "$a")$(hook s3 Read "$a")$(hook s3 Read "$a")" ] || { echo "warned a subagent"; exit 1; }
           echo b > f.txt; "$R/scripts/review-prep.sh" --local > /dev/null; [ -z "$(hook s4 Read)$(hook s4 Read)$(hook s4 Read)" ] || { echo "warned a review"; exit 1; }
 
+      - name: The replayable review cases build, and never contain their answer
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; cd "$(mktemp -d)"
+          for i in S-01 S-02 S-03 S-04 S-05; do
+            "$R/evals/make-case.sh" "$i" "$PWD/$i" > /dev/null; grep -q "^| $i |" "$R/evals/cases.md"
+            f="$(sed -nE "s/^\\| $i \\|[^|]*\\| \`([^\`]*)\`:.*/\\1/p" "$R/evals/cases.md")"; [ -z "$f" ] || git -C "$i" diff --name-only main change | grep -qx "$f" || { echo "$i does not change $f"; exit 1; }
+            (cd "$i" && python3 -c 'import sys; sys.path.insert(0, "."); import shop.views, shop.refunds, tests.test_orders as t; t.test_total_and_label()' && "$R/scripts/review-prep.sh" main..change > prep.txt && grep -q '^HIGH\|tok ' prep.txt)
+            if git -C "$i" log --all --format=%B | grep -qi 'planted\|mistake\|bug'; then echo "$i gives its answer away"; exit 1; fi
+          done
+          if "$R/evals/make-case.sh" S-01 "$PWD/S-01" 2>/dev/null; then echo "wrote into an existing folder"; exit 1; fi
+
       - name: Review workflow gives the model no GitHub access
         run: |
           set -e

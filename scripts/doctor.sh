@@ -42,15 +42,14 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     else
       case "$url" in
         *dev.azure.com*|*visualstudio.com*)
-          pat="${FORGE_AZURE_PAT:-}"; [ -n "$pat" ] || pat="$(security find-generic-password -s forge-azure-pat -w 2>/dev/null || true)"
+          # shellcheck source=scripts/_ado.sh
+          . "$here/scripts/_ado.sh"
           ident="$(FORGE_THREADS_PARSE_ONLY=1 "$here/scripts/pr-threads.sh" 1 2>/dev/null)"
-          if [ -z "$pat" ]; then bad "no Azure DevOps token" "set FORGE_AZURE_PAT or save the Keychain item forge-azure-pat (see scripts/pr-threads.sh)"
+          if ! ado_token; then bad "no Azure DevOps token" "set FORGE_AZURE_PAT or save the Keychain item forge-azure-pat (see scripts/pr-threads.sh)"
           elif [ -z "$ident" ]; then bad "origin is not a readable Azure DevOps URL: $url" "check git remote get-url origin"
           else
-            org="${ident%%/*}"; rest="${ident#*/}"; proj="${rest%%/*}"; repo="${rest#*/}"
-            enc() { jq -rn --arg s "$1" '$s|@uri'; }
-            code="$(printf 'user = ":%s"\n' "$pat" | curl -sS -o /dev/null -w '%{http_code}' -K - --max-time 20 \
-              "${FORGE_AZURE_API:-https://dev.azure.com/$(enc "$org")}/$(enc "$proj")/_apis/git/repositories/$(enc "$repo")?api-version=7.1" 2>/dev/null)"
+            ado_urls "$ident"
+            code="$(ado_curl -o /dev/null -w '%{http_code}' --max-time 20 "$ado_repo?api-version=7.1" 2>/dev/null)"
             case "$code" in
               200) ok "Azure DevOps API reachable, token accepted" ;;
               401|403) bad "Azure DevOps answered $code" "turn the VPN on if the organisation needs it, then check the token's expiry and Code (Read) scope" ;;

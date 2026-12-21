@@ -54,18 +54,16 @@ if [ "$kind" = github ]; then
   git fetch -q origin "+refs/pull/$pr/head:refs/forge/since/$pr" 2>/dev/null || true
 else
   ident="$(FORGE_THREADS_PARSE_ONLY=1 "$here/scripts/pr-threads.sh" "$pr" 2>&1)" || { echo "$ident" >&2; exit 4; }
-  pat="${FORGE_AZURE_PAT:-}"; [ -n "$pat" ] || pat="$(security find-generic-password -s forge-azure-pat -w 2>/dev/null || true)"
-  [ -n "$pat" ] || { echo "no token: set FORGE_AZURE_PAT (see pr-threads.sh)" >&2; exit 3; }
-  org="${ident%%/*}"; rest="${ident#*/}"; proj="${rest%%/*}"; rname="${rest#*/}"
-  enc() { jq -rn --arg s "$1" '$s|@uri'; }
-  api="${FORGE_AZURE_API:-https://dev.azure.com/$(enc "$org")}/$(enc "$proj")/_apis/git/repositories/$(enc "$rname")/pullRequests/$pr"
-  get() { printf 'user = ":%s"\n' "$pat" | curl -sS --fail -K - -H 'Accept: application/json' "$1?api-version=7.1" -o "$2" 2>"$TD/err"; }
+  # shellcheck source=scripts/_ado.sh
+  . "$here/scripts/_ado.sh"
+  ado_token || { echo "$ado_no_token" >&2; exit 3; }
+  ado_urls "$ident"; api="$ado_repo/pullRequests/$pr"
+  get() { ado_curl --fail "$1?api-version=7.1" -o "$2" 2>"$TD/err"; }
   get "$api" "$TD/pr.json" && get "$api/threads" "$TD/th.json" || { echo "cannot read PR $pr: $(head -c 200 "$TD/err")" >&2; exit 4; }
   head="$(jq -r '.lastMergeSourceCommit.commitId // empty' "$TD/pr.json")"
   me="${FORGE_REVIEWER_ID:-}"
   if [ -z "$me" ]; then
-    printf 'user = ":%s"\n' "$pat" | curl -sS --fail -K - -H 'Accept: application/json' \
-      "${FORGE_AZURE_API:-https://dev.azure.com/$(enc "$org")}/_apis/connectionData?api-version=7.1-preview.1" -o "$TD/me.json" 2>/dev/null \
+    ado_curl --fail "$ado_root/_apis/connectionData?api-version=7.1-preview.1" -o "$TD/me.json" 2>/dev/null \
       && me="$(jq -r '.authenticatedUser.id // empty' "$TD/me.json" 2>/dev/null)"
   fi
   [ -n "$me" ] || echo "warning: cannot tell the reviewing identity (set FORGE_REVIEWER_ID); no review marker is trusted" >&2

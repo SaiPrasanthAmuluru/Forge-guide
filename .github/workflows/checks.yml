@@ -326,6 +326,19 @@ jobs:
           "$W/scripts/pr-watch.sh"; grep -q 'ls-remote failed' "$FORGE_STATE_HOME/watch.log"
           echo PRWATCH-OK
 
+      - name: Every Azure script takes the same tokens and encodes names once
+        run: |
+          set -e
+          T="$GITHUB_WORKSPACE/scripts"; t="$(mktemp -d)"; mkdir "$t/bin"; cd "$(mktemp -d)"; git init -q .; git remote add origin "https://o@dev.azure.com/o/My%20Proj/_git/app"
+          printf '#!/bin/sh\ncat >> "$LOG"; for a in "$@"; do case "$a" in http*) echo "$a" >> "$LOG";; esac; done\nexit 22\n' > "$t/bin/curl"; printf '#!/bin/sh\nexit 1\n' > "$t/bin/security"; chmod +x "$t"/bin/*
+          export PATH="$t/bin:$PATH" LOG="$t/log"; unset FORGE_AZURE_PAT FORGE_AZURE_API SYSTEM_ACCESSTOKEN
+          for c in "pr-threads.sh 5" "pr-since-review.sh 5" "work-item-links.sh --azure 7" "doctor.sh"; do
+            : > "$LOG"; SYSTEM_ACCESSTOKEN=pipe "$T"/$c > /dev/null 2>&1 || true
+            grep -q 'Authorization: Bearer pipe' "$LOG" && grep -q '/o/My%20Proj/_apis/' "$LOG" || { echo "$c with a pipeline token"; cat "$LOG"; exit 1; }
+            : > "$LOG"; FORGE_AZURE_PAT=pat SYSTEM_ACCESSTOKEN=pipe "$T"/$c > /dev/null 2>&1 || true; grep -q 'user = ":pat"' "$LOG" && ! grep -q pipe "$LOG" || { echo "$c with a personal token"; cat "$LOG"; exit 1; }
+            : > "$LOG"; "$T"/$c > o 2>&1 || true; [ ! -s "$LOG" ] && grep -qi 'no token\|no Azure DevOps token' o || { echo "$c without a token"; cat "$LOG" o; exit 1; }
+          done
+
       - name: pr-threads reads the common Azure remote URL forms
         run: |
           chk() { git remote remove origin 2>/dev/null || true; git remote add origin "$1"; got="$(FORGE_THREADS_PARSE_ONLY=1 "$GITHUB_WORKSPACE/scripts/pr-threads.sh" 5 2>&1)"; [ "$got" = "$2" ] || { echo "$1 -> $got (want $2)"; exit 1; }; }

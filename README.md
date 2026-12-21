@@ -374,7 +374,8 @@ not yet on live hosts). `adapters/github-actions/` is an alternative GitHub-only
 bits, the neutrality check and the dash check. No secrets involved.
 
 `adapters/generic/prompts.md` has paste-ready prompts that work in any agent. `adapters/claude-code/`
-holds a read-only reviewer subagent and a hook that stops an agent opening PRs by itself. Add one
+holds a read-only reviewer subagent, a hook that stops an agent opening PRs by itself and one that
+logs which files were read, so a review cannot claim files it never opened. Add one
 for another tool by wiring only: where it reads instructions (point it at `AGENTS.md`), how it
 starts a separate reviewer context, how it limits tools. Before a PR, record the review in the
 "Independent pass" line of the spec's `verification.md`.

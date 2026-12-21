@@ -38,6 +38,17 @@
         ]
       }
     ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Grep|Glob|Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${FORGE_HOME:-}/adapters/claude-code/hooks/tool-log.sh\"; if [ -x \"$f\" ]; then exec \"$f\"; fi; exit 0"
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "matcher": "compact|resume",

@@ -14,7 +14,7 @@
 # The stamp review-prep.sh wrote for the header's range (_review_state.sh) says which files are
 # HIGH. A pass without one fails, and so does a review whose "HIGH read: N/N" count, or a file named
 # after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp. Fewer HIGH files read than listed
-# makes the review partial: the header says so, and it cannot pass the change.
+# or shown by the files-read log makes the review partial: the header says so, and it cannot pass the change.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -187,10 +187,22 @@ else
     grep -qxF -e "$nf" "$TD/high" || { echo "MISMATCH: '$nf' is named as a HIGH file read, but the triage did not list it."; exit 1; }
   done < "$TD/named" || exit 1
 fi
+# What was really read: diffs the prep report printed in full, plus the files-read log an adapter
+# hook writes. No log line since the stamp means no such hook, and then the claim stays a claim.
+if [ -n "$stamp" ]; then
+  t0="$(awk -F'\t' '$1 == "time" { print $2; exit }' "$stamp")"; rl="$(review_root)/files-read"
+  if [ -f "$rl" ] && awk -F'\t' -v t="${t0:-0}" '$1 >= t { f = 1; exit } END { exit !f }' "$rl"; then
+    { awk -F'\t' '$1 == "shown" { print $2 }' "$stamp"; awk -F'\t' -v t="${t0:-0}" '$1 >= t && $3 == "read" { print $4 }' "$rl"; } | sort -u > "$TD/evid"
+    if grep -qx '\*' "$TD/evid"; then : > "$TD/unread"; else grep -vxF -f "$TD/evid" "$TD/high" > "$TD/unread" || true; fi
+    logged=$(( sn - $(grep -c . "$TD/unread" || true) ))
+  else echo "note: no files-read log for this review, so the files it says it read were not checked."; fi
+fi
 hr="$(grep -Eo 'HIGH read: *[0-9]+ */ *[0-9]+' "$TD/r" | tail -n 1 | tr -d ' ')"
 if [ -n "$hr" ]; then
   hx="$(printf '%s' "$hr" | sed 's/HIGHread://; s#/.*##')"; hy="$(printf '%s' "$hr" | sed 's#.*/##')"
   if [ "$hx" -gt "$hy" ]; then echo "MISMATCH: \"HIGH read: $hx/$hy\" counts more files than there are."; exit 1; fi
+  if [ -n "${logged:-}" ] && [ "$hx" -gt "$logged" ]; then
+    echo "MISMATCH: the review says $hx HIGH file(s) were read, the log shows $logged. Not read:"; head -n 8 "$TD/unread" | sed 's/^/  /'; exit 1; fi
   if [ "$hx" -lt "$hy" ]; then   # a partial review: it says so, and it never passes the change
     if [ "$approves" = 1 ]; then echo "MISMATCH: only $hx of $hy HIGH-risk files were read, so the review is partial and cannot pass the change; read the rest."; exit 1; fi
     printf '%s' "$hdr" | grep -Eqi 'Coverage: *partial' || { echo "MISMATCH: only $hx of $hy HIGH-risk files were read; write \"Coverage: partial\" with the files not reached."; exit 1; }

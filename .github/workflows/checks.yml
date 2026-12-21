@@ -817,6 +817,24 @@ jobs:
           rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 0/0; want 1
           [ -z "$(git status --porcelain | grep -v 'src/auth/f1.txt\|r.md\|p.md\|out.txt\|prep.txt')" ] || { git status --short; exit 1; }
 
+      - name: The files-read log catches a review that claims files it never opened
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; V="$R/scripts/verdict-check.sh"; H="$R/adapters/claude-code/hooks/tool-log.sh"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; echo a > r.txt; git add .; git commit -qm b
+          git checkout -qb feat; mkdir -p src/auth; for i in 1 2 3; do echo x > "src/auth/f$i.txt"; done; git add .; git commit -qm h
+          "$R/scripts/review-prep.sh" main..feat > /dev/null   # no --diff: nothing printed yet
+          hook() { python3 -c 'import json,os,sys; print(json.dumps({"session_id":"s1","cwd":os.getcwd(),"tool_name":sys.argv[1],"tool_input":json.loads(sys.argv[2])}))' "$1" "$2" | FORGE_HOME="$R" "$H"; }
+          printf 'Reviewed: main..feat | Pass: independent | Mode: strict | Coverage: full, HIGH read: 3/3\n\nVerdict: Approve\n' > r.md
+          want() { set +e; "$V" r.md > out.txt 2>&1; r=$?; set -e; [ "$r" = "$1" ] || { echo "want $1 got $r"; cat out.txt .forge/logs/.review/files-read; exit 1; }; }
+          want 0; grep -q 'no files-read log' out.txt
+          hook Read "{\"file_path\":\"$PWD/src/auth/f1.txt\"}"; hook Bash '{"command":"cd . && sed -n 1,5p src/auth/f2.txt"}'; hook Bash '{"command":"git diff --stat main...feat"}'; hook Grep '{"pattern":"x"}'
+          want 1; grep -q 'the log shows 2' out.txt && grep -q 'src/auth/f3.txt' out.txt
+          hook Bash "{\"command\":\"$R/scripts/git-safe.sh diff main...feat -- src/auth/f3.txt\"}"; want 0
+          if grep -q 'sed -n\|pattern' .forge/logs/.review/files-read; then echo "logged more than paths"; exit 1; fi
+          rm .forge/logs/.review/files-read; hook Bash '{"command":"ls"}'; want 1; "$R/scripts/review-prep.sh" main..feat --diff > /dev/null; want 0   # diffs printed by prep count
+          rm .forge/logs/.review/files-read; FORGE_TOOL_LOG=off hook Read '{"file_path":"x"}'; [ ! -e .forge/logs/.review/files-read ]; echo '{bad' | "$H"
+
       - name: review-prep skips drafts and restricted targets and flags self review
         run: |
           set -e

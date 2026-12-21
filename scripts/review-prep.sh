@@ -12,8 +12,8 @@
 #        scripts/review-prep.sh --unpushed     # commits not on the upstream branch yet
 #        add --diff to append the READ files' diffs (one report instead of a read per file)
 # Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK (the entries that match
-# the change, with the text of the best ones and of those every review loads),
-# TIMINGS, and DIFF with --diff.
+# the change, with the text of the best ones and of those every review loads), FOLDER RULES (AGENTS.md
+# or CLAUDE.md in a touched folder), TIMINGS, and DIFF with --diff.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
 # Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
 #   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
@@ -141,6 +141,17 @@ if [ -s "$TD/stacks.txt" ]; then
   done < "$TD/stacks.txt"
 else
   echo "no playbook matches the changed files; skip playbooks."
+fi
+# Rules written for one folder, taken from the base so a change cannot rewrite the rules it is reviewed by.
+rules_rev="$base"; [ "$mode" = local ] && rules_rev=HEAD
+sed 's#/[^/]*$##' "$TD/files.txt" | awk 'NF { n = split($0, p, "/"); d = ""; for (i = 1; i <= n; i++) { d = d (i > 1 ? "/" : "") p[i]; print d } }' | sort -u > "$TD/dirs.txt"
+: > "$TD/rules.txt"
+git ls-tree -r --name-only "$rules_rev" 2>/dev/null | grep -E '/(AGENTS|CLAUDE)\.md$' | while IFS= read -r rf; do   # forge-allow: file names
+  grep -qxF -e "${rf%/*}" "$TD/dirs.txt" && printf '%s\n' "$rf"; done > "$TD/rules.txt"
+if [ -s "$TD/rules.txt" ]; then
+  echo; echo "-- FOLDER RULES (as of the base; apply each to the files under its folder) --"
+  head -n 5 "$TD/rules.txt" | while IFS= read -r rf; do echo "$rf:"; git show "$rules_rev:$rf" 2>/dev/null | head -n 60 | head -c 4000 | sed 's/^/  /'; echo; done
+  [ "$(wc -l < "$TD/rules.txt")" -le 5 ] || { echo "more, not printed:"; tail -n +6 "$TD/rules.txt" | sed 's/^/  /'; }
 fi
 echo; echo "-- TIMINGS (seconds; scans ran at the same time, total $(( $(now) - start ))) --"
 for n in triage impact reuse; do printf '%s %s  ' "$n" "$(cat "$TD/$n.sec" 2>/dev/null || echo ?)"; done; echo

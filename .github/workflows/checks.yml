@@ -962,6 +962,11 @@ jobs:
           "$R/scripts/verdict-check.sh" r.md
           sed 's/ | IOS-060/, IOS-060/' r.md > r2.md; if "$R/scripts/verdict-check.sh" r2.md > o; then echo "cited an entry it never loaded"; exit 1; fi; grep -q 'never loaded: IOS-060' o  # forge-allow
           "$R/scripts/playbook.sh" show IOS-060 > /dev/null; "$R/scripts/verdict-check.sh" r2.md  # forge-allow
+          # rules of a touched folder come from the base, not from the change
+          git checkout -q main; mkdir -p mod/a mod/b; echo 'use the module logger' > mod/a/AGENTS.md; echo 'other' > mod/b/AGENTS.md; echo x > mod/a/f.txt; git add mod; git commit -qm rules
+          git checkout -q -b fr; echo 'no rules' > mod/a/AGENTS.md; echo y > mod/a/f.txt; git commit -qam fr
+          fr="$("$R/scripts/review-prep.sh" main..fr | awk '/^-- FOLDER RULES/{f=1;next} /^-- TIMINGS/{f=0} f')"
+          printf '%s\n' "$fr" | grep -q 'use the module logger' && ! printf '%s\n' "$fr" | grep -q 'no rules\|other' || { printf '%s\n' "$fr"; exit 1; }
 
   macos:
     # The scripts must work with the BSD tools that ship on macOS (sed, awk), not only GNU ones.

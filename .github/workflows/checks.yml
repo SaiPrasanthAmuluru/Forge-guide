@@ -852,6 +852,57 @@ jobs:
           rv 'D-01 dismissed: covered by the caller\nD-02 dismissed: the test exists in b'; want 0
           rv 'I looked at D-01 and D-02.'; want 1; rv '**To verify**\n\n- D-011 and D-02'; want 1
 
+      - name: Added test files in no target or test plan are flagged
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          i() { printf 'AAAAAAAAAAAAAAAAAAAAAA%02d' "$1"; }
+          mkdir -p App.xcodeproj AppTests Sync/Deep Lost Pkg/Tests/PkgTests  # forge-allow: a stack fixture
+          cat > App.xcodeproj/project.pbxproj <<P  # forge-allow
+          // !\$*UTF8*\$! forge-allow: a stack fixture
+          	$(i 1) /* InTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = $(i 2) /* InTests.swift */; }; // forge-allow
+          	$(i 2) /* InTests.swift */ = {isa = PBXFileReference; path = InTests.swift; sourceTree = "<group>"; }; // forge-allow
+          	$(i 3) /* RefTests.swift */ = {isa = PBXFileReference; path = RefTests.swift; sourceTree = "<group>"; }; // forge-allow
+          	$(i 4) /* Sync */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Sync; sourceTree = "<group>"; };
+          	$(i 5) = {
+          		isa = PBXGroup;
+          		children = (
+          			$(i 4) /* Sync */,
+          		);
+          		sourceTree = "<group>";
+          	};
+          	$(i 6) /* AppTests */ = {
+          		isa = PBXNativeTarget;
+          		buildPhases = (
+          			$(i 7) /* Sources */,
+          		);
+          		name = AppTests;
+          	};
+          	$(i 8) /* SyncTests */ = {
+          		isa = PBXNativeTarget;
+          		buildPhases = (
+          		);
+          		fileSystemSynchronizedGroups = (
+          			$(i 4) /* Sync */,
+          		);
+          		name = SyncTests;
+          	};
+          	$(i 7) /* Sources */ = {
+          		isa = PBXSourcesBuildPhase;
+          		files = (
+          			$(i 1) /* InTests.swift in Sources */, // forge-allow
+          		);
+          	};
+          P
+          printf 'let package = Package(targets: [.testTarget(name: "PkgTests")])\n' > Pkg/Package.swift  # forge-allow
+          git add .; git commit -qm b; git checkout -qb feat
+          for f in AppTests/InTests AppTests/RefTests Sync/Deep/DeepTests Lost/LostTests Pkg/Tests/PkgTests/PTests; do echo 'x' > "$f.swift"; done; git add .; git commit -qm h  # forge-allow
+          prep() { "$R/scripts/review-prep.sh" main..feat | awk '/^-- NEW TESTS/{f=1;next} /^-- /{f=0} f'; }
+          out="$(prep)"; printf '%s\n' "$out"
+          [ "$(printf '%s\n' "$out" | grep -c 'in no target')" = 2 ] && printf '%s\n' "$out" | grep -q 'AppTests/RefTests' && printf '%s\n' "$out" | grep -q 'Lost/LostTests'
+          printf '{"testTargets":[{"target":{"name":"AppTests"}},{"enabled":false,"target":{"name":"SyncTests"}}]}' > P.xctestplan
+          out="$(prep)"; printf '%s\n' "$out" | grep -q 'Sync/Deep/DeepTests.*: target SyncTests is in no enabled test plan' && ! printf '%s\n' "$out" | grep -q 'InTests' || { printf '%s\n' "$out"; exit 1; }
+
       - name: review-prep skips drafts and restricted targets and flags self review
         run: |
           set -e

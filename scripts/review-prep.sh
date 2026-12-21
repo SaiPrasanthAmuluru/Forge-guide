@@ -13,7 +13,7 @@
 #        add --diff to append the READ files' diffs (one report instead of a read per file)
 # Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK (the entries that match
 # the change, with the text of the best ones and of those every review loads), FOLDER RULES (AGENTS.md
-# or CLAUDE.md in a touched folder), TIMINGS, and DIFF with --diff.
+# or CLAUDE.md in a touched folder), NEW TESTS THAT NEVER RUN when there are any, TIMINGS, and DIFF with --diff.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
 # Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
 #   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
@@ -141,6 +141,17 @@ if [ -s "$TD/stacks.txt" ]; then
   done < "$TD/stacks.txt"
 else
   echo "no playbook matches the changed files; skip playbooks."
+fi
+# Added test files that no target compiles: the stack probes know the project format.
+if [ "$mode" = local ]; then { git diff --name-only --diff-filter=A HEAD; git ls-files --others --exclude-standard; } > "$TD/added.txt" 2>/dev/null
+else git diff --name-only --diff-filter=A "$base...$head" > "$TD/added.txt" 2>/dev/null; fi
+top="$(git rev-parse --show-toplevel)"
+while IFS= read -r s; do
+  for pr in "$here"/probes/*.sh; do   # probes/<name>.sh serves the stacks that carry its name
+    case "-$s-" in *"-$(basename "$pr" .sh)-"*) ( cd "$top" && bash "$pr" --new-tests "$TD/added.txt" ) ;; esac; done
+done < "$TD/stacks.txt" > "$TD/newtests.txt" 2>/dev/null
+if [ -s "$TD/newtests.txt" ]; then
+  echo; echo "-- NEW TESTS THAT NEVER RUN (project files read from the checkout) --"; cat "$TD/newtests.txt"
 fi
 # Rules written for one folder, taken from the base so a change cannot rewrite the rules it is reviewed by.
 rules_rev="$base"; [ "$mode" = local ] && rules_rev=HEAD

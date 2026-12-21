@@ -1,7 +1,7 @@
 # Playbook: iOS / Swift
 
 Known-better-patterns for this stack, grounded in real incidents - not hypothetical best
-practice. Each entry: **Seen** (what actually happened) → **Action** (the concrete rule) →
+practice. Each entry: **Seen** (what kind of thing happened, told without the code or product it came from) → **Action** (the concrete rule) →
 severity + rule ID. Referenced by both generation skills (write code that avoids these) and
 `review/review-prompt.md` (check code against these) - one source of truth so the two never
 drift apart.
@@ -234,16 +234,13 @@ than trusting a large hand-edit blind.
 
 ### IOS-020 - Marking a checkpoint verified before the write it attests to has actually persisted [HIGH]
 
-**Seen:** Both `saveItemList` and `updateItems` called a verification-checkpoint's
-`markVerified` inside a `performBackgroundTask` closure, before that helper's own implicit
-auto-save (which runs *after* the closure returns) had a chance to fail. A save failure
-would leave the checkpoint claiming the data was verified when the actual write never
-persisted, silently reintroducing the exact staleness bug the checkpoint existed to fix,
-for a full TTL window. Not caught at implementation time, and not caught by a same-session
-self-review that carefully checked a *different* checkpoint's concurrency but didn't apply
-the same scrutiny to this one added in the same general timeframe. Only caught by a
-separate, later, explicitly adversarial review pass that traced the actual implementation
-of the auto-save helper instead of assuming its timing.
+**Seen:** Two write functions marked a verification checkpoint as verified inside a
+background-task closure, before that helper's own implicit auto-save (which runs *after* the
+closure returns) had a chance to fail. A failed save would leave the checkpoint claiming the
+data was verified when nothing had been written, bringing back the staleness the checkpoint
+existed to prevent until it expired. A self-review checked a different checkpoint and missed
+this one; a separate adversarial pass found it by reading how the auto-save helper works
+instead of assuming its timing.
 **Action:** When a checkpoint/cache is used to gate future trust in a write, explicitly
 save (and check the result) before marking that checkpoint - never rely on an enclosing
 helper's implicit deferred save happening first. See IOS-021 for the process gap this also
@@ -251,20 +248,13 @@ exposes: a same-session self-review is not sufficient coverage for this bug clas
 
 ### IOS-021 - A same-session self-review is not a substitute for a separate adversarial pass [see quality-gate.md]
 
-**Seen (three times now, independently):** In one incident, a same-session self-review of
-a fix missed a compile-breaking type error and an actor-isolation violation in its own
-change, both caught only by a separately-requested independent re-review. In another, a
-dedicated self-review carefully re-checked one checkpoint's concurrency but didn't apply
-the same scrutiny to a second checkpoint added in the same window, missing an ordering bug
-that shipped to production before a later, explicitly-requested "all angles" pass caught it
-by tracing a framework helper's actual save-timing behavior instead of assuming it. In a
-third, a self-review explicitly cited an existing sibling function as a trusted reference
-pattern ("mirrors fetchRoles()") without auditing whether that pattern was itself correct -
-it wasn't - and only a fresh-context independent pass caught it. In this third incident,
-the fix that resulted from the independent review's findings was itself then committed and
-pushed without a further independent pass - the rule was cited and understood in the same
-session it was then skipped for the follow-up fix, until the person asked directly what had
-been missed.
+**Seen (repeatedly, independently):** A self-review of a fix missed a compile-breaking type
+error and an actor-isolation violation in its own change. Another re-checked one checkpoint's
+concurrency but not a second one added alongside it, and missed an ordering bug. A third cited
+an existing sibling function as a trusted pattern without checking whether that pattern was
+itself correct; it was not. Each was found only by a fresh-context pass. In the third case the
+fix that followed was then finished without another independent pass, although the rule had
+just been cited.
 **Action:** This is now the generalized mandatory check in `memory/quality-gate.md` -
 "Independent re-review for high-risk domains." Treat it as required, not optional, for
 anything touching concurrency, persistence ordering, or shared checkpoints/contracts -
@@ -276,13 +266,10 @@ verification.
 
 **Seen:** Two functions compared an access-token string as a proxy for "did the session
 change" to decide whether to discard a stale in-flight response. A routine token refresh
-rewrites the access token under the *same* tenant/session without ending it - so a refresh
-landing mid-flight tripped the comparison and silently discarded a valid response. Present
-in both functions sharing the same underlying implementation; a same-session self-review
-of the first function explicitly treated the second as a trusted reference pattern without
-auditing it, so the same defect went unnoticed in both until an independent pass checked
-the actual session-boundary semantics rather than trusting the existing code as ground
-truth.
+rewrites the token without ending the session, so a refresh landing mid-flight tripped the
+comparison and silently discarded a valid response. Both functions shared the implementation;
+a self-review of the first treated the second as a trusted reference, so the defect went
+unnoticed in both until an independent pass checked what really marks a session boundary.
 **Action:** Never use a value that merely *correlates* with session identity (an access
 token, a cached credential) as a stale-response guard's identity check. Use a dedicated
 counter/epoch that is incremented exactly at the real session boundary (login, logout,
@@ -291,16 +278,11 @@ else. See IOS-010 for the related generation/epoch-guard-coverage pattern this s
 
 ### IOS-023 - A regression test's setup can stop exercising what its name claims after a later fix changes the mechanism [MEDIUM]
 
-**Seen:** A regression test named for "discards a response when the token changes mid-
-flight" mutated a stubbed token store's access token during the test, matching its name at
-the time it was written. A later fix (IOS-022's fix) replaced the token-comparison
-mechanism with a dedicated session-generation counter - after which the guard code no
-longer read the token store at all. The test still passed, and its setup still ran, but it
-no longer exercised anything different from the plain "unchanged session" test sitting next
-to it - the token-mutation setup became dead weight implying a regression check that wasn't
-actually happening through that mechanism anymore. Not caught when the mechanism change was
-made; only found while assembling an unrelated report, prompted by being asked to find
-what else had been missed.
+**Seen:** A regression test named for "discards a response when the token changes mid-flight"
+changed a stubbed token store during the test. A later fix (IOS-022) replaced the token
+comparison with a session counter, after which the guard no longer read the token store at
+all. The test still passed, but it no longer exercised anything the plain "unchanged session"
+test beside it did not. Nobody noticed when the mechanism changed.
 **Action:** When a fix changes the underlying mechanism a passing test was written to
 guard, re-check that test's setup still exercises the new mechanism - don't treat "it's
 still green" as sufficient. A test that no longer touches the field/path it was named for
@@ -309,13 +291,10 @@ reader will reasonably assume the name still describes what's being tested.
 
 ### IOS-024 - A test failure dismissed as "pre-existing, unrelated" needs independent diagnosis before being dismissed [HIGH]
 
-**Seen:** A test run reported "1302 passed, 3 failed" with the 3 failures described to the
-user as pre-existing and unrelated to that session's own change - an observation, not a
-diagnosis. A later, independent review pass traced the actual failing tests line-by-line
-against the diff and found they were a direct, real regression introduced by that same
-session's own change (a silently-swallowed error and a stale-fallback path both introduced
-in the diff), not pre-existing at all. The failures had been sitting there, correctly
-observed, for the whole session - just never actually root-caused before being waved off.
+**Seen:** A test run ended with a few failures that were described as pre-existing and
+unrelated to the change - an observation, not a diagnosis. An independent pass traced the
+failing tests against the diff and found a real regression introduced by that same change (a
+swallowed error and a stale-fallback path).
 **Action:** A test failure occurring alongside a change is not "pre-existing" or "unrelated"
 until that's actually been checked - diff the failing test against what the change touches,
 or check whether the same tests failed before the change (e.g. on the base ref), before
@@ -325,19 +304,12 @@ type or behavior - see the mandatory checks in `memory/quality-gate.md`.
 
 ### IOS-025 - A stale-data fallback must distinguish "the call failed" from "the call succeeded and returned nothing" [HIGH]
 
-**Seen (twice now, independently):** A function caught every error a remote call could throw
-and converted it to `nil`, then treated that `nil` identically to "the call succeeded with an
-empty result" - falling back to serving stale cached data in both cases. But a remote call
-that explicitly returns nothing for a given id can legitimately mean "this record no longer
-exists or is no longer visible to you" (exited, made private, deprovisioned), not just "I'm
-offline" - and serving stale data in that case reintroduces exactly the staleness bug the
-fallback mechanism (a verification checkpoint, in this instance) existed to prevent.
-Confirmed against two live-failing tests written specifically to guard this distinction,
-both broken by the same diff that introduced the swallow-and-conflate pattern. A second,
-independent session hit the same underlying shape again at two separate call sites sharing
-one implementation - not yet confirmed whether this is the same code path as the first
-incident or a second occurrence of the same design mistake made elsewhere; treat both as the
-same rule regardless.
+**Seen (more than once):** A function caught every error a remote call could throw and
+converted it to `nil`, then treated that `nil` like "the call succeeded with an empty result"
+and served stale cached data in both cases. But a call that explicitly returns nothing for an
+id can mean "this record no longer exists or is no longer visible to you", not just "I'm
+offline" - and serving stale data then brings back the staleness the fallback was built to
+prevent. The same shape turned up at separate call sites.
 **Action:** Keep "the call threw" and "the call succeeded but returned nothing" as two
 separate branches with different fallback behavior. Only a genuine failure (a caught
 exception, a connectivity error) justifies falling back to stale data past its freshness
@@ -372,15 +344,11 @@ capturing a local `var` or a non-`Sendable` iterator directly inside a `@Sendabl
 
 ### IOS-028 - A merged file can compile against the old shape of a type the other side changed [HIGH]
 
-**Seen:** During a `main` merge into a long-running branch, a view model's API extension
-kept calling a use case method as if it still returned the pre-merge model
-(`NoteModel` with a `referencedUserIDs` property), when `main` had
-changed that method's return type to a tuple and moved author resolution into the
-repository. No textual merge conflict fired on this file - it merged cleanly and then failed
-to compile, which is exactly the case a "resolve the conflicts" pass doesn't catch, because
-there wasn't a conflict to resolve. It surfaced only because a build was run afterward, not
-because anything in the merge-conflict-resolution process checked call sites of a
-changed signature.
+**Seen:** After merging the main branch into a long-running branch, one file kept calling a
+method as if it still returned the old model, while the other side had changed the return type
+to a tuple. No textual conflict fired: the file merged cleanly and then failed to compile,
+which a "resolve the conflicts" pass cannot catch because there was no conflict to resolve. It
+surfaced only because a build was run afterwards.
 **Action:** After resolving a merge (conflicted files or not), for every type/method whose
 signature changed on either side of the merge, run the cross-call-site check from
 `memory/quality-gate.md` against every file the merge touched or that calls into it - not
@@ -389,12 +357,10 @@ semantically compatible one.
 
 ### IOS-029 - After any `project.pbxproj` merge, run the structural checker even without a visible conflict [MEDIUM]
 
-**Seen (second time in the same branch's merge history):** A `project.pbxproj` merge with no
-textual conflict markers still left stale group-membership entries behind (files this branch
-had moved or deleted, still listed under a group in the merged file) - caught only because a
-`pbxcheck.py`-style structural checker was proactively re-run out of habit from a prior
-incident. The first time this happened (an earlier session in this same branch's history) it
-wasn't checked proactively and broke a build.
+**Seen (more than once):** A `project.pbxproj` merge with no conflict markers still left stale
+group-membership entries behind (files one side had moved or deleted, still listed under a
+group). Once it broke a build; once it was caught early because a structural checker was run
+without waiting for a visible conflict.
 **Action:** Treat running a `.pbxproj` structural checker (verifying every listed file
 reference still exists on disk and every referenced group/target membership is consistent)
 as a standing step after *any* merge that touches `project.pbxproj` - not conditional on
@@ -403,18 +369,16 @@ this class of staleness; it only validates plist syntax.
 
 ### IOS-030 - A root-cause claim about async/notification-driven behavior needs a confirmed log line, not just a traced call path [MEDIUM]
 
-**Seen:** A suspected root cause for a logout/session-isolation bug was built by tracing the
-call path through async and notification-driven code (a plausible sequence of what could be
-calling what) rather than from an actual confirmed log line showing that sequence occurring.
-Later manual testing showed the bug still reproduced - the traced path either wasn't the
-actual cause, or wasn't the only one - and a previously-shared writeup describing the traced
-path as the fix had already gone stale/misleading in the meantime.
+**Seen (more than once):** A suspected root cause was built by tracing a call path through
+async and notification-driven code (a plausible sequence of what could be calling what) rather
+than from a log line showing that sequence happening. The bug still reproduced after the
+"fix"; the log, once read, showed a different cause, and the write-up of the traced path had
+already misled readers.
 **Action:** For a root-cause claim about a race, a retry loop, or any notification/async-
 driven interaction, get a confirmed log line (or equivalent runtime evidence) showing the
 actual sequence before presenting it as the cause - a traced call path is a hypothesis, not
-a diagnosis, however plausible it reads. (Third sighting: a cause guessed from "HTML whitespace" before any log was seen; the log showed otherwise.) (Second occurrence: a "most likely" cause was
-shipped as a fix and a device retest showed no change; the log then showed the real cause.
-Ask for the log before proposing the fix.) State explicitly when a root cause is still a
+a diagnosis, however plausible it reads. Ask for the log before proposing the
+fix. State explicitly when a root cause is still a
 hypothesis pending that confirmation, per the Execution-verified vs. reading-verified
 distinction in `memory/quality-gate.md`.
 
@@ -461,11 +425,11 @@ gone/changed, never trust exit code or a format validator alone.
 
 ### IOS-034 - A completion-hook parameter can silently change a view's own dismiss behavior for every caller that passes one [HIGH]
 
-**Seen:** A detail view popped itself automatically, but only in the branch where no
-completion hook (`onActionCompleted`-shaped closure) was passed in; once any caller
-started passing that hook (to react to the completion itself), the view's own self-pop
-branch was skipped on the assumption the caller would now handle navigation - but the caller
-didn't, leaving the screen open after an action that should have dismissed it.
+**Seen:** A detail view closed itself automatically, but only in the branch where no
+completion hook was passed in; once a caller started passing that hook (to react to the
+completion), the view skipped its own dismissal on the assumption the caller would now handle
+navigation - but the caller didn't, leaving the screen open after an action that should have
+closed it.
 **Action:** When a view's own dismiss/pop behavior is conditioned on whether an optional
 completion hook was supplied, treat that as a contract change for every caller passing the
 hook, not just the one being written - audit each caller to confirm it actually performs
@@ -474,11 +438,10 @@ the hook opts out of auto-dismiss and callers must handle it themselves.
 
 ### IOS-035 - Deleting a legacy screen needs its privilege/permission checks grepped and confirmed present in the replacement [HIGH]
 
-**Seen:** A legacy view model enforced privilege-gated actions (e.g. `allowActionA`,
-`allowActionB` controlling whether a cancel action was shown) that existed only in that
-legacy code - not yet ported to the replacement screen being built to retire it. Found
-during a parity check partway through the retirement, not before it started, because the
-first pass checked navigation/feature parity but not permission-check parity specifically.
+**Seen:** A legacy view model enforced permission-gated actions that existed only in that
+legacy code and had not been ported to the replacement screen. The gap was found partway
+through the retirement, because the first parity check covered navigation and features but not
+permission checks.
 **Action:** Before deleting or retiring a legacy screen/view-model, grep it specifically for
 privilege/permission/feature-flag checks (not just business logic) and confirm the
 replacement enforces each one - permission gating is easy to miss in a parity review because
@@ -487,13 +450,11 @@ A deep link or router rebuilt on a new screen: see IOS-039 for the argument comp
 
 ### IOS-036 - Decide ownership from the loaded record, never from an absent id or the entry route [MEDIUM]
 
-**Seen:** A detail screen treated a record as the user's own - offering self-only actions -
-because `ownerId == nil`, an inference from the way the screen was opened rather than a
-check on the loaded record. Reached through a deep link, the same screen could be showing
-someone else's record with the self-only actions still on offer: a latent permission
-widening. The risky case ("the loaded record belongs to someone else") had no test, and the
-same inference was made at more than one site. Three reviewer comments on one PR; the sibling
-check had been run on one instance only.
+**Seen:** A detail screen treated a record as the user's own, and offered owner-only actions,
+because an owner id was `nil` - an inference from how the screen was opened rather than a
+check on the loaded record. Reached through a deep link, the same screen could show someone
+else's record with those actions still on offer. The risky case had no test, and the same
+inference was made at more than one site; the sibling check had been run on one instance only.
 **Action:** Decide "is this mine?" by comparing the loaded record's owner id to the current
 user's id - not from an id being nil, a flag set by the caller, or the entry route. Write
 the "someone else's record" test explicitly (IOS-016), and run the sibling check over every
@@ -503,8 +464,7 @@ returns it before relying on it, and treat a missing owner id as "not mine".
 ### IOS-037 - Set every input before an `init` starts async work [MEDIUM]
 
 **Seen:** A view model's `init` kicked off asynchronous loading before all of its inputs had
-been assigned, so the started work could observe a partially configured object. Raised by a
-reviewer on a PR (details beyond the pattern were not retained in the report).
+been assigned, so the started work could observe a partially configured object.
 **Action:** In an initializer, assign every stored property and input first; start async or
 observable work last, or move it to an explicit `start()`/`load()` the owner calls once the
 object is fully built.
@@ -521,11 +481,10 @@ requirement would allow.
 
 ### IOS-039 - A new call site of an existing initializer must be diffed against every existing call site [HIGH]
 
-**Seen:** A deep-link route built a detail display model without
-`currentUserID`, which every feed route passes; header and comment rights
-broke. Earlier in the same line of work a rebuilt deep link also dropped `showPrivilegedActions`
-and the status the legacy call received, losing the approver case. Both found by human
-reviewers, not by the author's checks.
+**Seen:** A deep-link route built a display model without one argument that every other route
+passes, so rights on the opened screen were wrong. A rebuilt link had earlier dropped a
+permission flag and a status that the legacy call received. The author's own checks compared
+permissions, not arguments, and missed both.
 **Action:** For every new construction of a type or call of an API that other routes already
 use, list the arguments each existing call site passes and account for each one the new
 call leaves out (needed, defaulted safely, or deliberately dropped - and say which). Also
@@ -533,17 +492,17 @@ compare against the legacy call when a screen is being replaced.
 
 ### IOS-040 - A value captured once must be checked against every later mutation in the same flow [MEDIUM]
 
-**Seen:** A chat input took `type` at creation while `setData` changed `type` a few lines
-later, so the input was built for the wrong mode; a `@StateObject` read the author id
-once, before the response that supplies it. Companion to IOS-037 (inputs before async work).
+**Seen:** An input component took its mode at creation while a later line in the same flow
+changed that mode, so it was built for the wrong one; a `@StateObject` read an id once, before
+the response that supplies it. Companion to IOS-037 (inputs before async work).
 **Action:** For any value captured at init, by `@StateObject`, or by a closure, trace every
 later write to its source in the same flow. If the source can change after capture, resolve
 it first, make the consumer observe it, or delay building the consumer until it is known.
 
 ### IOS-041 - When a field's source changes, sweep every test that asserts that field [MEDIUM]
 
-**Seen:** Sending parsed tags instead of `tagData.tags` broke an existing converter
-test in CI that the author had not run or searched for.
+**Seen:** Changing which property a converter read its values from broke an existing test in
+CI that the author had not run or searched for.
 **Action:** After changing where a field's value comes from or what it means, grep the test
 targets for every assertion on that field and classify each as still valid, to update, or
 now meaningless. Do it before pushing, not after CI.
@@ -561,11 +520,11 @@ characters match. Record the limitation instead of stacking more patches.
 
 ### IOS-043 - New logic must ship with tests that compile into a target and count toward the CI diff-coverage gate [MEDIUM]
 
-**Seen:** A feature added about ten new functions and adapters without tests; CI's 90%
-diff-coverage gate failed at 88% only after the push. Separately, a planned test file sat in
-a folder that is in no Xcode target (some test folders are plain groups needing manual
-`pbxproj` entries, some are file-system-synchronized, some are in no project), so it would
-never have run. Two unreachable `default:` branches also counted as uncovered lines.
+**Seen:** A feature added new functions without tests, and the CI diff-coverage gate failed
+only after the push. Separately, a planned test file sat in a folder that is in no Xcode
+target (some test folders are plain groups needing manual `pbxproj` entries, some are
+file-system-synchronized, some are in no project), so it would never have run. Unreachable
+`default:` branches also counted as uncovered lines.
 **Action:** While writing code, add its tests in the same task. Before writing a test file,
 confirm its folder belongs to a compiled target (check the project file). Know the repo's
 diff-coverage threshold, run the coverage tool locally if one exists, and fix uncovered new
@@ -573,20 +532,20 @@ lines (including unreachable branches) before pushing.
 
 ### IOS-044 - A numeric text field bound straight to a stored number eats partial input [MEDIUM]
 
-**Seen:** An hours field showed a stored `0` as an empty string and re-rendered the number on
+**Seen:** A numeric field showed a stored `0` as an empty string and re-rendered the number on
 every keystroke. Typing `0`, then `.`, then `5` wiped the `0` and the `.` (neither parses on
-its own), so `0.5` was saved as `5`. A client reported it. The first root-cause note blamed
-the decimal limit; only keystroke sequences that start with `0` or `.` expose it.
+its own), so `0.5` was saved as `5`. The first root-cause note blamed the decimal limit; only
+keystroke sequences that start with `0` or `.` expose it.
 **Action:** Keep the typed text in view state while it still parses to the stored value;
 normalise only on blur or submit. Test keystroke sequences, not just final values: starting
 with `0`, starting with `.`, ending in `.`, and clearing the field.
 
 ### IOS-045 - Seeding state that used to be empty needs invalidation on every input it depends on [HIGH]
 
-**Seen:** An Edit screen started passing a record's saved hourly details where it used to
-pass `[]`. Changing the dates never cleared them, so the hours sheet showed the old days and
-the request sent hours for dates outside the new range. A reviewer's suggested fix cleared one
-of the two lists that held the same data; the old days would have come back from the other.
+**Seen:** An edit screen started passing a record's saved details where it used to pass an
+empty list. Changing the inputs those details depended on never cleared them, so the screen
+showed old values and the request sent values outside the new range. The first fix cleared one
+of two lists holding the same data; the old values would have come back from the other.
 **Action:** When a value that was always empty becomes populated, grep every reader of it and
 every input it depends on (dates, type, selection) and clear or rebuild it when those change.
 Clear all copies of the data, not the one the comment names. Test: change the input and
@@ -594,7 +553,7 @@ assert the seeded value is gone; reselect the same input and assert it is kept.
 
 ### IOS-046 - `==` on a type with associated values may compare less than you think [MEDIUM]
 
-**Seen:** A feature gated on `deskType == .inbox` worked in one flow and silently never fired
+**Seen:** A feature gated on `value == .someCase` worked in one flow and silently never fired
 in another, because the type's hand-written `==` compared only raw values and treated cases
 carrying associated values as unequal to the plain case.
 **Action:** Before relying on `==` (or `!=`, `contains`, a `Set`) for an enum or struct with
@@ -603,10 +562,10 @@ associated values or a custom `Equatable`, read the `==` implementation. Prefer 
 
 ### IOS-047 - A rule applied on one path must be checked on every entry point, surface and row type [HIGH]
 
-**Seen:** One feature's rules were each applied on only one path: a closed-ticket check ran
-for list entry but not a deep link; a "no results" state and a self-tag block existed on one
-screen but not a sibling screen sharing the component; a self-exclusion matched person rows
-but not people reached through a role row. Each was found by someone else after "done".
+**Seen:** One feature's rules were each applied on only one path: a status check ran for list
+entry but not a deep link; an empty state and a self-selection block existed on one screen but
+not on a sibling sharing the component; an exclusion matched one row type but not another that
+led to the same person. Each was found by someone else after "done".
 **Action:** For every rule in the spec, list the entry points (list, push, deep link, restore),
 the surfaces that share the component, and the row/item types, and confirm the rule on each.
 When a reviewer says "niche case", read how the existing path computes the value before
@@ -614,10 +573,9 @@ deciding it is out of scope.
 
 ### IOS-048 - New UI built from an API shape should be compared with other platforms and the design before building [MEDIUM]
 
-**Seen:** Suggestion rows were built one per person straight from the API payload, so a role
-held by two people showed twice; web and Android showed one row per role. A label was reused
-from an existing string ("Department head") and differed from the design's casing. Both came
-back as QA bugs.
+**Seen:** Rows were built one per item straight from the API payload, so a group with two
+members showed twice; other platforms showed one row per group. A label was reused from an
+existing string and differed from the design's casing.
 **Action:** If web or Android already ships the feature, compare how it presents real data
 (grouping, duplicates, empty states, labels) before building rows from the payload, and check
 labels against the design file. Test with data that has two items sharing a group.
@@ -669,9 +627,9 @@ engine. Check every call site, not just the one that crashed.
 
 ### IOS-054 - List every producer of an input before narrowing the code that parses it [MEDIUM]
 
-**Seen:** A text converter was written for output from one rich-text editor. The same field was
-also fed by archived email templates containing tables, a head section, comments and link tags.
-A reviewer found four behaviours the converter got wrong; the author had assumed one source.
+**Seen:** A text converter was written for output from one rich-text editor. The same field
+was also fed by older imported content containing tables, a head section, comments and link
+tags. The converter got several of those wrong; the author had assumed one source.
 **Action:** Before writing or narrowing a parser, name every place the field is written from
 (editors, imports, backend templates, migrations) and test one sample from each. Put the
 assumption about the input in the spec's "Decisions & why", with the sources checked.
@@ -687,9 +645,9 @@ success path.
 
 ### IOS-056 - Changing a shared enum's raw values or order must name every client and migrate saved data [HIGH]
 
-**Seen:** The backend and the web client reversed the order of a rating enum together. A shared
-mobile module was missed and kept the old order, so ratings saved from mobile came out inverted.
-Data saved before the change is also inverted unless a migration converts it.
+**Seen:** The backend and one client reversed the order of an enum together. A shared mobile
+module was missed and kept the old order, so values saved from mobile came out inverted. Data
+saved before the change is also inverted unless a migration converts it.
 **Action:** A contract change to enum raw values or ordering lists every client that reads or
 writes it (web, each mobile app, shared modules) and states what happens to data already saved.
 Prefer sending explicit names over ordinals.
@@ -715,8 +673,8 @@ every writer of the array before deciding it is always populated.
 ### IOS-059 - A claim written into a fix is a check to run, not a fact [MEDIUM]
 
 **Seen:** A fix added defensive layout code on the stated reason that a configuration callback
-"can arrive more than once". The callback had one caller, called once, so the change did nothing
-and QE notes were written for a behaviour that could not happen.
+"can arrive more than once". The callback had one caller, called once, so the change did
+nothing, and test notes were written for a behaviour that could not happen.
 **Action:** For each defensive change, find every caller that would make its premise true. If
 there is none, drop the change. Name the evidence the fix addresses (crash frame, breadcrumb,
 log line) and check the change sits on that path before describing it as a fix.
@@ -731,9 +689,8 @@ debugger attached or with exception breakpoints off. Ask for the backtrace and t
 
 ### IOS-061 - `Identifiable` keyed on a server id that can be zero gives every row the same identity [MEDIUM]
 
-**Seen:** A list model used the server's `id` for `Identifiable`. A new payload shape sends `0`
-for every item, so all rows shared one identity and the list misbehaved; analytics also lost a
-field that had come from the old shape.
+**Seen:** A list model used the server's `id` for `Identifiable`. A new payload shape sends
+`0` for every item, so all rows shared one identity and the list misbehaved.
 **Action:** When a payload shape can change, derive a stable id in the mapping layer (for
 example a prefix plus the underlying id) instead of using a server value that may be zero or
 repeated. Test a list with two items that share the raw id.
@@ -749,8 +706,8 @@ push is issued. Check the other entry points that reach the same destination. Te
 ### IOS-063 - After an async fetch, re-check the account before saving [HIGH]
 
 **Seen:** A background fetch wrote settings to local storage when it finished. If the user had
-logged out or switched tenant meanwhile, the data landed in the next account's storage. A copy
-step also carried settings from one tenant's cache to another.
+logged out or switched account meanwhile, the data landed in the next account's storage. A
+copy step also carried settings from one account's cache to another.
 **Action:** Capture the account or tenant key before the request and compare it with the current
 one before any write, or key the cache by account. For every new async write, ask what happens
 after logout. Search for code that copies settings between accounts. For an action a user taps
@@ -760,18 +717,18 @@ active account can change while location, network or other waits are in progress
 
 ### IOS-064 - A new app extension or widget needs its own checklist [MEDIUM]
 
-**Seen:** New widgets shipped with missing localisation, absent plist keys, no stated refresh
-cadence, a signing variable defined for one pipeline only, and local data cleared on logout
-that the widget kept reading.
+**Seen:** A new extension shipped with missing localisation, absent plist keys, no stated
+refresh cadence, a signing variable defined for one pipeline only, and local data cleared on
+logout that it kept reading.
 **Action:** For each new extension, check: string catalog entries, Info.plist keys, refresh
 policy, signing and provisioning in every pipeline, shared storage and what clears it on
 logout or tenant change, and the layer the extension target is allowed to import.
 
 ### IOS-065 - Location submitted must be the fix that was validated, and it must be fresh [HIGH]
 
-**Seen:** A feature checked a GPS fix against an allowed area, then sent the coordinates of the
-reverse-geocoded address (a nearby point, or zero when the address had no location) together with
-the original fix's accuracy. A fix that was minutes old also passed, because only accuracy and a
+**Seen:** A feature checked a location fix against an allowed area, then sent the coordinates
+of the reverse-geocoded address (a nearby point, or zero when the address had no location)
+together with the original fix's accuracy. An old fix also passed, because only accuracy and a
 simulated-location flag were checked.
 **Action:** Send the coordinates and accuracy of the exact fix that passed the check; take only the
 address text from the geocoder. Reject a fix whose timestamp is older than an agreed limit, and
@@ -789,10 +746,10 @@ does the same, or that the change is intended and tested. Parse each candidate f
 
 ### IOS-067 - An extension hands over to the app: check both sides and the error path [HIGH]
 
-**Seen:** A widget action opened the app to finish the job. The app side reused dashboard data
-already in memory, so it showed a stale map. A server 401 inside the extension was mapped to a
-plain failure instead of the hand-over to sign in. After a successful POST, the refresh of the
-shared snapshot used `try?`, so a failed refresh left the widget showing the old state and invited a
+**Seen:** A widget action opened the app to finish the job. The app reused data already in
+memory, so it showed a stale screen. A 401 inside the extension was mapped to a plain failure
+instead of the hand-over to sign in. After a successful POST, the refresh of the shared
+snapshot used `try?`, so a failed refresh left the widget showing the old state and invited a
 second tap.
 **Action:** Trace the hand-over to the end: what the app refetches on arrival (never trust
 in-memory state), and what each server error (401, 403, timeout) does in the extension. For every

@@ -95,7 +95,8 @@ The table is reused as the PR description, so the reviewer gets the answers up f
 
 ## 3. One batched round
 
-Ask in a single message, menu-style, 2-4 concrete options per question built from what the
+In `strict`, when an answer would change the design, ask one at a time instead
+(`context/interview.md`). Otherwise ask in a single message, menu-style, 2-4 concrete options per question built from what the
 scan found, last option open text. With a question tool, at most 4 questions per call:
 take the highest-risk ones and turn the rest into Assumptions. Structure:
 
@@ -124,8 +125,7 @@ shared contract, and the Mode is `fast`. Never skip it in `strict` while list 2 
 non-empty. Unattended: take the most reasonable reading, say which at the top of the work,
 and stop only for something that cannot be undone.
 
-Don't ask: what the spec, ticket or code already states; style the constitution or
-playbook decides; "shall I go ahead?".
+Don't ask what the spec, ticket, code, constitution or playbook already decides.
 
 ## 4. Stop and ask during the work
 

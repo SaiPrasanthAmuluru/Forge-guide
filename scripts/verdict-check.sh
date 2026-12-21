@@ -15,7 +15,8 @@
 # HIGH. A pass without one fails, and so does a review whose "HIGH read: N/N" count, or a file named
 # after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp. Fewer HIGH files read than listed
 # or shown by the files-read log makes the review partial: the header says so, and it
-# cannot pass the change. Every doubt written down with doubt.sh must be settled in the review.
+# cannot pass the change. Every doubt written down with doubt.sh must be settled in the review,
+# and a playbook id it cites must have been loaded.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -29,7 +30,7 @@
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 f=""; highn=""; json=""; supp=""
-[ $# -gt 0 ] || { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -gt 0 ] || { sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --high) highn="${2:-}"; shift 2 ;;
@@ -230,6 +231,15 @@ if [ -n "$rdir" ] && [ -s "$rdir/doubts.md" ]; then
     echo "MISMATCH: doubts written down in this review but not settled (make each a finding, a \"To verify\" entry, or \"<id> dismissed: <reason>\"):"
     printf '%s\n' "$open_d" | while IFS= read -r id; do grep "^$id	" "$rdir/doubts.md" | tr '\t' ' ' | sed 's/^/  /'; done; exit 1
   fi
+fi
+# 7. A playbook id the review cites must have been loaded (playbook.sh show, or printed by the prep
+# report). Ids after the "|" of the "Playbook: <applied> | <considered>" line were only considered.
+if [ -n "$rdir" ]; then
+  grep -hoE '^### [A-Z]+-[0-9]+' "$here"/playbooks/*.md 2>/dev/null | sed 's/^### //' | sort -u > "$TD/ids"
+  sed -E 's/(Playbook:[^|]*)\|.*/\1/' "$TD/r" | grep -oE '[A-Z]+-[0-9]+' | sort -u | grep -xF -f "$TD/ids" > "$TD/cited" || true
+  sort -u "$rdir/playbook" 2>/dev/null > "$TD/loaded" || true
+  miss="$(grep -vxF -f "$TD/loaded" "$TD/cited" | tr '\n' ' ')"
+  if [ -n "$miss" ]; then echo "MISMATCH: the review cites playbook entries it never loaded: $miss- read them with scripts/playbook.sh show <ID>, then check the claim."; exit 1; fi
 fi
 echo "ok: the verdict is not softer than the findings."
 exit 0

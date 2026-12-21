@@ -954,6 +954,14 @@ jobs:
           printf 'batch delete cascade relationships\n' > app/Store.swift; git add .; git commit -qm pb  # forge-allow: a stack fixture
           pb="$("$R/scripts/review-prep.sh" main..pb | awk '/^-- PLAYBOOK/{f=1;next} /^-- TIMINGS/{f=0} f')"
           printf '%s\n' "$pb" | grep -q '(score [0-9]' && [ "$(printf '%s\n' "$pb" | grep -c '^IOS-')" -le 8 ] || { printf '%s\n' "$pb"; exit 1; }  # forge-allow
+          # ... with the text of the always-loaded entries and the best matches, all noted as loaded
+          for id in $("$R/scripts/playbook.sh" always); do printf '%s\n' "$pb" | grep -q "^### $id " || { echo "$id not loaded"; exit 1; }; done
+          [ "$(printf '%s\n' "$pb" | grep -c '^### ')" -le 5 ] && printf '%s\n' "$pb" | grep -q '^### IOS-001 '  # forge-allow
+          printf 'Reviewed: main..pb | Pass: independent | Mode: fast | Coverage: full, HIGH read: 0/0\n\n[LOW] a:1 - x -> y (IOS-001)\n\nPlaybook: IOS-047 | IOS-060\n\nVerdict: Approve with comments\n' > r.md  # forge-allow
+          n="$(awk -F'\t' '$1=="high_count"{print $2}' .forge/logs/.review/"$(git rev-parse pb)"/stamp-*)"; sed -i.bak "s#0/0#$n/$n#" r.md
+          "$R/scripts/verdict-check.sh" r.md
+          sed 's/ | IOS-060/, IOS-060/' r.md > r2.md; if "$R/scripts/verdict-check.sh" r2.md > o; then echo "cited an entry it never loaded"; exit 1; fi; grep -q 'never loaded: IOS-060' o  # forge-allow
+          "$R/scripts/playbook.sh" show IOS-060 > /dev/null; "$R/scripts/verdict-check.sh" r2.md  # forge-allow
 
   macos:
     # The scripts must work with the BSD tools that ship on macOS (sed, awk), not only GNU ones.

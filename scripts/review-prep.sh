@@ -12,7 +12,8 @@
 #        scripts/review-prep.sh --unpushed     # commits not on the upstream branch yet
 #        add --diff to append the READ files' diffs (one report instead of a read per file)
 # Output sections: TARGET, TRIAGE (diff-scope), IMPACT, REUSE, PLAYBOOK (the entries that match
-# the change; the full index on request), TIMINGS, and DIFF with --diff.
+# the change, with the text of the best ones and of those every review loads),
+# TIMINGS, and DIFF with --diff.
 # A playbook stack is offered when one of its name parts equals the extension of a changed file.
 # Skip checks for a PR number or URL (GitHub via gh, Azure DevOps via az), before any scan:
 #   draft PR -> SKIP; target branch matching $FORGE_RESTRICTED_TARGETS (space-separated globs,
@@ -24,7 +25,7 @@ set -u
 force=0; withdiff=0; args=()
 for a in "$@"; do case "$a" in --force) force=1 ;; --diff) withdiff=1 ;; *) args+=("$a") ;; esac; done
 set -- ${args[@]+"${args[@]}"}
-[ "$#" -ge 1 ] || { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 1 ] || { sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 here="$(cd "$(dirname "$0")" && pwd)"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Run this inside the project's git checkout." >&2; exit 1; }
 sdir="$here"   # _state.sh sets "here" to the toolkit root
@@ -89,6 +90,8 @@ run() { # name command...
   n="$1"; shift
   ( s="$(now)"; "$@" > "$TD/$n.out" 2>&1; echo "$(( $(now) - s ))" > "$TD/$n.sec" ) &
 }
+if [ "$mode" = local ]; then hk="local-$(review_key HEAD)"; bk="$(review_key HEAD)"; else hk="$(review_key "$head")"; bk="$(review_key "$base")"; fi
+review_begin "$hk" 2>/dev/null || true
 start="$(now)"
 if [ "$mode" = local ]; then
   run triage "$here/diff-scope.sh" --local --budget "$BUDGET"
@@ -130,7 +133,11 @@ if [ -s "$TD/stacks.txt" ]; then
     | grep -E '^[A-Za-z][A-Za-z0-9_]{3,}$' | sort | uniq -c | sort -rn | head -n 60 | awk '{ printf "%s ", $2 }')"
   while IFS= read -r s; do
     echo "stack: $s - entries that match this change (full list: $here/playbook.sh index $s; text: $here/playbook.sh show <ID>)"
-    "$here/playbook.sh" suggest "$words" "$s" 2>/dev/null
+    "$here/playbook.sh" suggest "$words" "$s" 2>/dev/null | tee "$TD/sug"
+    # the text of the entries every review needs and of the three best matches, so none is a separate step
+    ids="$( { "$here/playbook.sh" always "$s"; grep -oE '^[A-Z]+-[0-9]+' "$TD/sug" | head -n 3; } | awk '!seen[$0]++' | tr '\n' ' ')"
+    # shellcheck disable=SC2086
+    if [ -n "${ids// /}" ]; then echo; echo "loaded entries: $ids"; echo; "$here/playbook.sh" show $ids -s "$s"; fi
   done < "$TD/stacks.txt"
 else
   echo "no playbook matches the changed files; skip playbooks."
@@ -141,7 +148,6 @@ echo
 # The stamp: what the triage listed, so the review's own counts can be checked against it.
 high_files "$TD/triage.out" > "$TD/high.txt"
 : > "$TD/shown.txt"
-if [ "$mode" = local ]; then hk="local-$(review_key HEAD)"; bk="$(review_key HEAD)"; else hk="$(review_key "$head")"; bk="$(review_key "$base")"; fi
 if [ "$withdiff" = 1 ]; then
   # READ rows end in "tok  <path>"; HIGH files come first in triage order.
   awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$TD/triage.out" > "$TD/read.txt"

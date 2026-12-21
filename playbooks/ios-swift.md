@@ -9,6 +9,8 @@ drift apart.
 When a new recurring pattern shows up (a second real instance of something not already
 listed here), add it - this file grows from actual mistakes, not from theory.
 
+<!-- always-in-review: IOS-043 IOS-047 -->
+
 ---
 
 ## Entries

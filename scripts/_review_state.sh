@@ -30,6 +30,11 @@ review_current() {
   rc_="$(cat "$(review_root)/current" 2>/dev/null)"; [ -n "$rc_" ] && [ -d "$(review_root)/$rc_" ] || return 1
   printf '%s\n' "$(review_root)/$rc_"
 }
+# review_begin <head key>: make it the review in progress, so doubt.sh and playbook.sh know where to write
+review_begin() {
+  if [ -z "${FORGE_REVIEW_DIR:-}" ]; then state_dirs || return 1; fi
+  mkdir -p "$(review_root)/$1" && printf '%s\n' "$1" > "$(review_root)/current"
+}
 # high_files <diff-scope output>: the HIGH paths of its READ list
 high_files() {
   awk '/^-- READ/ { r = 1; next } /^-- / || /^READ total/ { r = 0 } r && /^HIGH / && /tok  / { l = $0; sub(/.*tok  /, "", l); sub(/  \[removal only.*$/, "", l); print l }' "$1"
@@ -37,12 +42,10 @@ high_files() {
 # write_stamp <head key> <base key> <file: HIGH paths> <file: changed paths> <file: paths whose whole diff was printed>
 # A second prep of the same range keeps the first start time, so reads made in between still count.
 write_stamp() {
-  if [ -z "${FORGE_REVIEW_DIR:-}" ]; then state_dirs || return 1; fi
-  ws_="$(review_root)/$1"; mkdir -p "$ws_" || return 1
+  review_begin "$1" || return 1; ws_="$(review_root)/$1"
   st_="$(awk -F'\t' '$1 == "time" { print $2; exit }' "$ws_/stamp-$2" 2>/dev/null)"; [ -n "$st_" ] || st_="$(date +%s)"
   { printf 'time\t%s\nhead\t%s\nbase\t%s\nhigh_count\t%s\n' "$st_" "$1" "$2" "$(grep -c . "$3" || true)"
     sed '/^$/d; s/^/high	/' "$3"; sed '/^$/d; s/^/file	/' "$4"; sed '/^$/d; s/^/shown	/' "$5"; } > "$ws_/stamp-$2.tmp" && mv "$ws_/stamp-$2.tmp" "$ws_/stamp-$2"
-  printf '%s\n' "$1" > "$(review_root)/current"
   # keep the 20 newest reviews
   # shellcheck disable=SC2012
   ( cd "$(review_root)" && ls -dt -- */ 2>/dev/null | tail -n +21 | while IFS= read -r old_; do rm -rf "./${old_%/}"; done )

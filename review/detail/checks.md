@@ -43,7 +43,7 @@ Read the bullet for one check when applying it in depth; the core prompt has the
   its name. A behaviour that disappeared without a test is a finding.
 - **Playbook sweep.** After the candidate pass, read the playbook index titles once more against
   your candidates and the diff's patterns (fallback chains, swallowed errors with `try?`, async waits
-  followed by a write or a send, account or tenant changes, location, parsers) and `show` every entry
+  followed by a write or a send, account changes, sensor or cached readings, parsers) and `show` every entry
   that could apply. End Checks run with `Playbook: <IDs applied> | <IDs considered, not applicable>`.
 - **Rule coverage across paths.** For each rule or check the diff adds, name the entry
   points (list, push, deep link, restore), the surfaces sharing the component, and the

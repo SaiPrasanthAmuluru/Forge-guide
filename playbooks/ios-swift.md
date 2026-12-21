@@ -17,8 +17,8 @@ listed here), add it - this file grows from actual mistakes, not from theory.
 
 ### IOS-001 - Core Data: `NSBatchDeleteRequest` skips cascade delete rules [CRITICAL]
 
-**Seen:** A "delete this tenant's row" function used `NSBatchDeleteRequest` for performance.
-The entity had ~40 relationships marked `deletionRule="Cascade"` in the `.xcdatamodel` - but
+**Seen:** A function that deletes one parent row used `NSBatchDeleteRequest` for performance.
+The entity had many relationships marked `deletionRule="Cascade"` in the `.xcdatamodel` - but
 `NSBatchDeleteRequest` executes directly against the persistent store and never goes
 through the object graph, so none of the cascades fired. The parent row disappeared; every
 dependent row stayed orphaned on device. No exception, no silent catch - the batch delete
@@ -78,7 +78,7 @@ each one dismisses too.
 **Seen (recurring across multiple PRs):** A malformed regex silently passing validation
 instead of falling back to a real check; a plausible-but-wrong fallback chosen silently
 instead of erroring; a Core Data cleanup failure logged only via `debugPrint` instead of
-Crashlytics on a PR specifically about cleanup correctness.
+the crash reporter on a PR specifically about cleanup correctness.
 **Action:** For any "the happy path didn't work" branch, ask whether the fallback is
 provably correct for every caller, and whether the failure needs to be observable (a
 non-fatal log at minimum) rather than a local debug print only.
@@ -140,9 +140,9 @@ don't rely on the triggering condition naturally becoming false quickly.
 the auth module, and the login flow - never contained to one file. Deep links arriving
 while logged out silently dropped with no queue/replay. "Shown once" flags racing under
 rapid triggering.
-**Action:** For any change touching login, logout, tenant switch, or token refresh,
-enumerate every session boundary (first login, add org, tenant switch, single-org logout,
-full logout, token refresh, unauth recovery) and confirm the fix applies consistently
+**Action:** For any change touching login, logout, account switch, or token refresh,
+enumerate every session boundary (first login, added account, account switch, logout of one
+account, full logout, token refresh, unauth recovery) and confirm the fix applies consistently
 across all of them - not just the one that triggered the change.
 
 ### IOS-013 - Test-only helpers and boilerplate duplicated across sibling files/methods [MEDIUM]
@@ -275,7 +275,7 @@ unnoticed in both until an independent pass checked what really marks a session 
 **Action:** Never use a value that merely *correlates* with session identity (an access
 token, a cached credential) as a stale-response guard's identity check. Use a dedicated
 counter/epoch that is incremented exactly at the real session boundary (login, logout,
-tenant switch - wherever the codebase's actual session-clearing function runs) and nowhere
+account switch - wherever the codebase's actual session-clearing function runs) and nowhere
 else. See IOS-010 for the related generation/epoch-guard-coverage pattern this specializes.
 
 ### IOS-023 - A regression test's setup can stop exercising what its name claims after a later fix changes the mechanism [MEDIUM]
@@ -438,14 +438,14 @@ hook, not just the one being written - audit each caller to confirm it actually 
 the pop/dismiss the no-hook path used to do implicitly, or document explicitly that passing
 the hook opts out of auto-dismiss and callers must handle it themselves.
 
-### IOS-035 - Deleting a legacy screen needs its privilege/permission checks grepped and confirmed present in the replacement [HIGH]
+### IOS-035 - Deleting a legacy screen needs its permission checks grepped and confirmed present in the replacement [HIGH]
 
 **Seen:** A legacy view model enforced permission-gated actions that existed only in that
 legacy code and had not been ported to the replacement screen. The gap was found partway
 through the retirement, because the first parity check covered navigation and features but not
 permission checks.
 **Action:** Before deleting or retiring a legacy screen/view-model, grep it specifically for
-privilege/permission/feature-flag checks (not just business logic) and confirm the
+permission/feature-flag checks (not just business logic) and confirm the
 replacement enforces each one - permission gating is easy to miss in a parity review because
 its absence doesn't crash or look broken, it just silently widens who can do what.
 A deep link or router rebuilt on a new screen: see IOS-039 for the argument comparison.
@@ -473,7 +473,7 @@ object is fully built.
 
 ### IOS-038 - Derive a test's expected value from the requirement, never from what the code returns [MEDIUM]
 
-**Seen:** A test asserted `"Hi </span> there"` - malformed HTML the code itself produced - so
+**Seen:** A test asserted `"<b>text</i>"` - malformed HTML the code itself produced - so
 it passed while locking in the bug. The expected value had been copied from the
 implementation's output. A human reviewer found it.
 **Action:** Write the expected value from the requirement or from a well-formed reference
@@ -511,14 +511,12 @@ now meaningless. Do it before pushing, not after CI.
 
 ### IOS-042 - A non-editable inline element at the end of editable web content loses its caret anchor [LOW]
 
-**Seen:** In a web-view editor, deleting the last character after a `contenteditable=false`
-tag made WebKit drop the empty caret span, leaving a visible gap and a first backspace that
-only moved the caret. Only a Swift-side restore was possible; a clean fix needs key handling
-in JavaScript the package does not expose. Shipped as a known limitation.
+**Seen:** Deleting the last character after a `contenteditable=false` element made WebKit drop the
+empty caret span, leaving a visible gap and a first backspace that only moved the caret.
 **Action:** Keep a caret anchor after non-editable inline elements and restore it when
-removed. When restoring, locate the affected tag by identity (the unchanged tag that lost
+removed. When restoring, locate the affected element by identity (the unchanged one that lost
 its span), not by a diff start position - prefix/suffix diffs are ambiguous when neighbouring
-characters match. Record the limitation instead of stacking more patches.
+characters match. If only a partial fix is possible, record the limitation instead of stacking patches.
 
 ### IOS-043 - New logic must ship with tests that compile into a target and count toward the CI diff-coverage gate [MEDIUM]
 
@@ -544,12 +542,12 @@ with `0`, starting with `.`, ending in `.`, and clearing the field.
 
 ### IOS-045 - Seeding state that used to be empty needs invalidation on every input it depends on [HIGH]
 
-**Seen:** An edit screen started passing a record's saved details where it used to pass an
-empty list. Changing the inputs those details depended on never cleared them, so the screen
-showed old values and the request sent values outside the new range. The first fix cleared one
-of two lists holding the same data; the old values would have come back from the other.
+**Seen:** A form that used to open empty started opening with saved values. Changing an input those
+values depended on never cleared them, so the screen showed old values and the request sent ones
+that were no longer valid. The first fix cleared one of two copies of the data; the old values would
+have come back from the other.
 **Action:** When a value that was always empty becomes populated, grep every reader of it and
-every input it depends on (dates, type, selection) and clear or rebuild it when those change.
+every input it depends on and clear or rebuild it when those change.
 Clear all copies of the data, not the one the comment names. Test: change the input and
 assert the seeded value is gone; reselect the same input and assert it is kept.
 
@@ -564,10 +562,10 @@ associated values or a custom `Equatable`, read the `==` implementation. Prefer 
 
 ### IOS-047 - A rule applied on one path must be checked on every entry point, surface and row type [HIGH]
 
-**Seen:** One feature's rules were each applied on only one path: a status check ran for list
-entry but not a deep link; an empty state and a self-selection block existed on one screen but
-not on a sibling sharing the component; an exclusion matched one row type but not another that
-led to the same person. Each was found by someone else after "done".
+**Seen:** One feature's rules were each applied on only one path: a state check ran when a record
+was opened from a list but not from a deep link; an empty state existed on one screen but not on
+another using the same component; a filter matched one row type but not a second one that opened the
+same record. Each was found by someone else after "done".
 **Action:** For every rule in the spec, list the entry points (list, push, deep link, restore),
 the surfaces that share the component, and the row/item types, and confirm the rule on each.
 When a reviewer says "niche case", read how the existing path computes the value before
@@ -576,12 +574,12 @@ missed: search every `switch` over the type, since the compiler will not name th
 
 ### IOS-048 - New UI built from an API shape should be compared with other platforms and the design before building [MEDIUM]
 
-**Seen:** Rows were built one per item straight from the API payload, so a group with two
-members showed twice; other platforms showed one row per group. A label was reused from an
-existing string and differed from the design's casing.
-**Action:** If web or Android already ships the feature, compare how it presents real data
+**Seen:** Rows were built one per item straight from the API payload, so an entry that appears
+twice in the payload was drawn twice, while the other clients merged it into one row. A label was
+reused from an existing string and differed from the design.
+**Action:** If another client already ships the feature, compare how it presents real data
 (grouping, duplicates, empty states, labels) before building rows from the payload, and check
-labels against the design file. Test with data that has two items sharing a group.
+labels against the design file. Test with data that contains a repeated entry.
 
 ### IOS-049 - A build that fails after a branch switch with a toolchain-mismatch message may be stale precompiled modules [LOW]
 
@@ -604,8 +602,8 @@ the build at every switch that needs a decision.
 
 ### IOS-051 - A tone drawn as text, border and background at once must be readable in every combination [MEDIUM]
 
-**Seen:** A status tone was applied to a label's text colour, border and fill together. One tone,
-and the fallback tone used when the value was unknown, were nearly unreadable in dark mode
+**Seen:** One tone was applied to a label's text colour, border and fill together. Some tones,
+including the fallback used when the value was unknown, were nearly unreadable in dark mode
 because the three colours were close to each other.
 **Action:** For any style that colours text, border and background from one value, check every
 tone, including the fallback, in light and dark, at every place it is drawn. Look at the
@@ -630,11 +628,11 @@ engine. Check every call site, not just the one that crashed.
 
 ### IOS-054 - List every producer of an input before narrowing the code that parses it [MEDIUM]
 
-**Seen:** A text converter was written for output from one rich-text editor. The same field
-was also fed by older imported content containing tables, a head section, comments and link
-tags. The converter got several of those wrong; the author had assumed one source.
+**Seen:** A parser was written for the output of one producer. The same field was also written by
+older code in a different form, and the parser got several of those values wrong; the author had
+assumed one source.
 **Action:** Before writing or narrowing a parser, name every place the field is written from
-(editors, imports, backend templates, migrations) and test one sample from each. Put the
+(user input, imports, server templates, migrations) and test one sample from each. Put the
 assumption about the input in the spec's "Decisions & why", with the sources checked.
 
 ### IOS-055 - A promise fulfilled off the main actor must not reach main-actor code directly [HIGH]
@@ -648,8 +646,8 @@ success path.
 
 ### IOS-056 - Changing a shared enum's raw values or order must name every client and migrate saved data [HIGH]
 
-**Seen:** The backend and one client reversed the order of an enum together. A shared mobile
-module was missed and kept the old order, so values saved from mobile came out inverted. Data
+**Seen:** The server and one client reversed the order of an enum together. Another client was
+missed and kept the old order, so values it saved came out inverted. Data
 saved before the change is also inverted unless a migration converts it.
 **Action:** A contract change to enum raw values or ordering lists every client that reads or
 writes it (web, each mobile app, shared modules) and states what happens to data already saved.
@@ -666,8 +664,8 @@ cause.
 
 ### IOS-058 - Inserting at a fixed index into an array another path can empty traps [HIGH]
 
-**Seen:** A screen built its card list by inserting a card at a fixed position. A settings call
-elsewhere cleared the same array, so a later insert at position 1 ran against an empty array and
+**Seen:** Code inserted an element at a fixed position in an array. Another path cleared the same
+array, so a later insert at position 1 ran against an empty array and
 trapped with index out of range. The trigger was timing, so it was hard to reproduce.
 **Action:** Do not insert at fixed positions into a list that other code can reset. Rebuild the
 derived list in a fixed order from current state, or guard with the array's count. Search for
@@ -684,9 +682,9 @@ log line) and check the change sits on that path before describing it as a fix.
 
 ### IOS-060 - A debugger exception breakpoint pauses on caught exceptions and looks like a crash [LOW]
 
-**Seen:** A reported crash in a screen backed by a cross-platform module had no crash report. The
-app had stopped because an all-exceptions breakpoint paused on an exception the module throws
-and catches normally, and the app was then reinstalled by the IDE.
+**Seen:** A reported crash had no crash report. The app had stopped because an all-exceptions
+breakpoint paused on an exception that a library throws and catches normally, and the app was then
+reinstalled by the IDE.
 **Action:** Before treating a stop as a crash, check for a crash report, or rerun without the
 debugger attached or with exception breakpoints off. Ask for the backtrace and the console lines.
 
@@ -708,35 +706,35 @@ push is issued. Check the other entry points that reach the same destination. Te
 
 ### IOS-063 - After an async fetch, re-check the account before saving [HIGH]
 
-**Seen:** A background fetch wrote settings to local storage when it finished. If the user had
+**Seen:** A background fetch wrote its result to local storage when it finished. If the user had
 logged out or switched account meanwhile, the data landed in the next account's storage. A
-copy step also carried settings from one account's cache to another.
-**Action:** Capture the account or tenant key before the request and compare it with the current
+copy step also carried values from one account's cache to another.
+**Action:** Capture the account key before the request and compare it with the current
 one before any write, or key the cache by account. For every new async write, ask what happens
-after logout. Search for code that copies settings between accounts. For an action a user taps
-on a widget or notification, carry the account that was on screen into the action and compare it
-with the active account before the work starts and again before anything is sent, because the
-active account can change while location, network or other waits are in progress.
+after logout. Search for code that copies data between accounts. For an action started outside the
+app's own screens (an extension, a notification), carry the account that was shown into the action
+and compare it with the active account before the work starts and again before anything is sent,
+because the active account can change during any wait.
 
 ### IOS-064 - A new app extension or widget needs its own checklist [MEDIUM]
 
 **Seen:** A new extension shipped with missing localisation, absent plist keys, no stated
-refresh cadence, a signing variable defined for one pipeline only, and local data cleared on
-logout that it kept reading.
+refresh cadence, a signing variable missing from one pipeline, and shared data that logout cleared
+while the extension still read it.
 **Action:** For each new extension, check: string catalog entries, Info.plist keys, refresh
 policy, signing and provisioning in every pipeline, shared storage and what clears it on
-logout or tenant change, and the layer the extension target is allowed to import.
+logout or account change, and the layer the extension target is allowed to import.
 
-### IOS-065 - Location submitted must be the fix that was validated, and it must be fresh [HIGH]
+### IOS-065 - Send the exact value that was validated, and check that it is still fresh [HIGH]
 
-**Seen:** A feature checked a location fix against an allowed area, then sent the coordinates
-of the reverse-geocoded address (a nearby point, or zero when the address had no location)
-together with the original fix's accuracy. An old fix also passed, because only accuracy and a
-simulated-location flag were checked.
-**Action:** Send the coordinates and accuracy of the exact fix that passed the check; take only the
-address text from the geocoder. Reject a fix whose timestamp is older than an agreed limit, and
-check the age again just before sending, since geocoding and header collection happen in between.
-Test an address with different or missing coordinates, and an old fix inside the allowed area.
+**Seen:** A value read from the device passed a check, then a different value derived from it was
+sent, together with the accuracy of the original. An old reading also passed, because the check
+never looked at its age.
+**Action:** Send the reading that passed the check, not one derived from it afterwards; use a derived
+value for display only. Reject a reading (location, motion, any sensor or cached value) whose
+timestamp is older than an agreed limit, and check the age again just before sending, since other
+async work happens in between. Test a derived value that differs or is missing, and an old reading
+that would otherwise pass.
 
 ### IOS-066 - A rewrite that moves or replaces a parser or mapper must keep every old behaviour [MEDIUM]
 
@@ -749,11 +747,10 @@ does the same, or that the change is intended and tested. Parse each candidate f
 
 ### IOS-067 - An extension hands over to the app: check both sides and the error path [HIGH]
 
-**Seen:** A widget action opened the app to finish the job. The app reused data already in
+**Seen:** An extension opened the app to finish an action. The app reused data already in
 memory, so it showed a stale screen. A 401 inside the extension was mapped to a plain failure
-instead of the hand-over to sign in. After a successful POST, the refresh of the shared
-snapshot used `try?`, so a failed refresh left the widget showing the old state and invited a
-second tap.
+instead of a hand-over to sign in. After a successful write, the refresh of the shared
+data used `try?`, so a failed refresh left the old state on screen and invited a second attempt.
 **Action:** Trace the hand-over to the end: what the app refetches on arrival (never trust
 in-memory state), and what each server error (401, 403, timeout) does in the extension. For every
 `try?` after a successful write, ask what the user sees when it fails. Do not write "session expiry

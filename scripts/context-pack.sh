@@ -40,7 +40,7 @@ case "$1" in
     state_dirs && mkdir -p "$map" || exit 1
     cov=""; for p in "$@"; do cov="$cov${cov:+, }$(rel "$p")"; done; b="$(base_ref)"
     { printf -- '---\nbase_ref: %s\nsnapshot_commit: %s\ncaptured_at: %s\ncovers: %s\n---\n\n' "$b" "$(git rev-parse "$b")" "$(date +%F)" "$cov"
-      if [ "$kind" = flow ]; then printf '# Flow: %s\n\n- Entry points:\n- Flow, one line per hop with file:line:\n- Owner and source of truth of each state:\n- Boundaries (role, session, tenant):\n- Closest analogue, one file per layer:\n- Not traced:\n' "$name"
+      if [ "$kind" = flow ]; then printf '# Flow: %s\n\n- Entry points:\n- Flow, one line per hop with file:line:\n- Owner and source of truth of each state:\n- Boundaries (role, session, account):\n- Closest analogue, one file per layer:\n- Not traced:\n' "$name"
       else printf '# %s\n\n- Purpose:\n- Entry points (path):\n- Main types and what each owns (path):\n- Shared helpers to reuse (path):\n- Tests (path):\n- Traps:\n' "$name"; fi; } > "$f"
     echo "$f"; exit 0 ;;
   done)

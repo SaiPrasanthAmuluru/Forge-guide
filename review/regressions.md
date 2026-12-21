@@ -46,9 +46,9 @@ fix or scope was incomplete; **gate** = stopped by CI, not by the review.
 | R-12 | Format coverage of a parser assumed, not checked | missed | verify-before-asserting didn't fire | evidence tags: runtime claim needs `probed`/`ran` | unknown | unknown |
 | R-13 | The PR text states a narrower scope than the code allows | missed | nothing compared description to diff | category 15 (description vs diff) | unknown | unknown |
 | R-14 | A debug-only print where the project has a logging helper (same line as R-10) | missed | hygiene unchecked | Cleanup notes hygiene bullet | unknown | unknown |
-| R-15 | A rebuilt deep link dropped a permission flag and a status the old route received | missed | privilege-parity check didn't cover argument parity | IOS-035 (extend to arguments, not just checks) | unknown | unknown |
+| R-15 | A rebuilt deep link dropped a permission flag and a status the old route received | missed | permission-parity check didn't cover argument parity | IOS-035 (extend to arguments, not just checks) | unknown | unknown |
 | R-16 | A test asserted malformed output copied from what the code returned | missed | no test-oracle check | IOS-038 | unknown | unknown |
-| R-17 | A new route built a model without an argument every other route passes | missed | cross-call-site compared privileges, not arguments | IOS-039 | unknown | unknown |
+| R-17 | A new route built a model without an argument every other route passes | missed | cross-call-site compared permissions, not arguments | IOS-039 | unknown | unknown |
 | R-18 | An input was built before its mode was resolved, leaving a stale list | missed | no capture-vs-mutation check | IOS-040 | unknown | unknown |
 | R-19 | A permission value computed on the list route but missing on the notification route | missed | cross-call-site not run on the value | IOS-039 + cross-call-site | unknown | unknown |
 | R-20 | A restore trusted an ambiguous diff position; a sibling function had the same flaw | missed | sibling-instance | IOS-042 + sibling | unknown | unknown |
@@ -56,11 +56,11 @@ fix or scope was incomplete; **gate** = stopped by CI, not by the review.
 | R-22 | Diff coverage under the project's CI threshold | gate | tests not written with the code | IOS-043 + gate "Tests ship with the code" | unknown | unknown |
 | R-23 | The project's nil-check helpers not used (second sighting of R-11) | missed | helper family not searched | constitution helper-family rule | unknown | unknown |
 | R-24 | A feature gated on `==` of a type whose `==` ignores associated values | missed | no check on custom `==` | IOS-046 | unknown | unknown |
-| R-25 | An input shown for a closed record opened from a deep link; the rule existed only on the list path | missed | rule not checked per entry point | IOS-047 | unknown | unknown |
-| R-26 | An empty state and a self-selection block missing on a sibling screen sharing the component | missed | rule not checked per surface | IOS-047 | unknown | unknown |
-| R-27 | One row per person where a group with two members should show once, as other platforms do | missed | no parity check with other platforms | IOS-048 | unknown | unknown |
+| R-25 | A state rule applied when a record was opened from a list but not from a deep link | missed | rule not checked per entry point | IOS-047 | unknown | unknown |
+| R-26 | A state handled on one screen but not on another using the same component | missed | rule not checked per surface | IOS-047 | unknown | unknown |
+| R-27 | A repeated entry in the payload drawn twice where other clients merge it | missed | no parity check with other platforms | IOS-048 | unknown | unknown |
 | R-28 | A label reused from an existing string whose casing differs from the design | missed | labels not checked against design | IOS-048 | unknown | unknown |
-| R-29 | An exclusion matched one row type only; the excluded person was reachable through another | missed | rule not checked per row type | IOS-047 | unknown | unknown |
+| R-29 | A filter matched one row type only; a second type opened the same record | missed | rule not checked per row type | IOS-047 | unknown | unknown |
 | R-30 | Saved values seeded into an edit form were not cleared when the inputs they depend on changed | missed | seeded-state invalidation not checked | IOS-045 | unknown | unknown |
 | R-31 | A decimal typed into a numeric field was saved as a whole number (partial input wiped) | missed | no keystroke-sequence test | IOS-044 | unknown | unknown |
 

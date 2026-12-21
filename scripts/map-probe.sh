@@ -52,7 +52,7 @@ echo "-- route/command registration:"
 tr '\n' '\0' < "$TMP/prod" | xargs -0 grep -lE 'urlpatterns|@app\.route|app\.(get|post|use)\(|router\.(get|post)|@RequestMapping|@GetMapping|Route::|routes\.rb|NavigationStack|UINavigationController' 2>/dev/null | cap 15
 
 sec "CROSS-CUTTING HOMES (source files whose NAME suggests auth, permissions, logging, config, flags, errors, networking)"
-for k in auth session permission privilege logger logging log analytics config flag feature error network http client api; do
+for k in auth session permission logger logging log analytics config flag feature error network http client api; do
   hits="$(grep -iE "(^|/)[^/]*${k}[^/]*\.[a-z]+$" "$TMP/prod" | cap 4 | tr '\n' ' ')"
   [ -n "$hits" ] && printf '  %-10s %s\n' "$k" "$hits"
 done

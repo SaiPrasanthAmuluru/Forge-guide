@@ -29,7 +29,7 @@ new inline path. Empty only if this is genuinely greenfield in this area.>
 
 <From `context/flow-brief.md`, ~25 lines: entry points; the current flow end to end with
 file:line per hop (for a bug, the failing path and what *should* happen); state and
-ownership; boundaries crossed (permission, record ownership, tenant/session); the closest
+ownership; boundaries crossed (permission, record ownership, account/session); the closest
 existing analogue; tests that cover it. Anything not traced is listed as "not traced".>
 
 **My understanding** (confirmed by: <person / not yet>):

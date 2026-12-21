@@ -44,7 +44,7 @@ matches.>
 
 ## 5. Processes shared across features
 
-<Flows several features reuse and must not re-implement (approval, cancellation, retry,
+<Flows several features reuse and must not re-implement (confirmation, undo, retry,
 auth refresh, session/logout cleanup, permission gating). Name the shared implementation,
 or "none - verified per feature".>
 

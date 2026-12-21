@@ -79,8 +79,8 @@ tr '\n' '\0' < "$prod" | xargs -0 grep -lE 'extension[[:space:]]+(Optional|Strin
 tr '\n' '\0' < "$prod" | xargs -0 grep -hoE '(var|func)[[:space:]]+(is|has|orEmpty|safe|nonNil)[A-Za-z0-9_]*' 2>/dev/null | sed -E 's/^(var|func)[[:space:]]+//' | sort -u | head -n 50 | tr '\n' ' '; echo
 
 echo "-- ownership / permission / current-user helpers (names, then where):"
-tr '\n' '\0' < "$prod" | xargs -0 grep -hoE 'func[[:space:]]+(isOwn|isCurrentUser|isSelf|isMine|hasPrivilege|hasPermission|canManage|isLoggedIn)[A-Za-z0-9_]*' 2>/dev/null | sed -E 's/^func[[:space:]]+//' | sort -u | head -n 20 | tr '\n' ' '; echo
-tr '\n' '\0' < "$prod" | xargs -0 grep -lE 'func[[:space:]]+(isOwn|isCurrentUser|isSelf|hasPrivilege|hasPermission)[A-Za-z0-9_]*' 2>/dev/null | head -n 8
+tr '\n' '\0' < "$prod" | xargs -0 grep -hoE 'func[[:space:]]+(isOwn|isCurrentUser|isSelf|isMine|hasPermission|canManage|isLoggedIn)[A-Za-z0-9_]*' 2>/dev/null | sed -E 's/^func[[:space:]]+//' | sort -u | head -n 20 | tr '\n' ' '; echo
+tr '\n' '\0' < "$prod" | xargs -0 grep -lE 'func[[:space:]]+(isOwn|isCurrentUser|isSelf|hasPermission)[A-Za-z0-9_]*' 2>/dev/null | head -n 8
 
 echo "-- logging / flag usage (files using each):"
 for pat in 'os_log|Logger\(' 'debugPrint\(' '[^a-zA-Z]print\(' 'FeatureFlag|isFeatureEnabled|RemoteConfig'; do

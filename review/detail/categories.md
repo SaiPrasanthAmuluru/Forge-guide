@@ -60,7 +60,7 @@ Read the item for one category when a candidate needs its full wording.
 20. **Design altitude & ownership** - for each new public type, parameter, flag, file or
     service the diff introduces: why does it belong here, who should own this decision,
     could it be avoided or kept internal? Where ownership or permission is decided from
-    data ("this action is self-only"), is it checked against the loaded record rather than
+    data ("only the owner may do this"), is it checked against the loaded record rather than
     inferred from an absent id? A design question the diff cannot answer is a
     MEDIUM finding at Confidence: Low or Medium, worded as the question to be answered;
     waivable like any MEDIUM. A design the author wrote is the likeliest to pass

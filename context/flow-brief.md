@@ -24,7 +24,7 @@ section, ~25 lines:
 - **State and ownership** - who owns each piece of state, the source of truth, caching and
   freshness, and who else reads or writes it (shared contracts get the cross-call-site
   check).
-- **Boundaries crossed** - permission/role, record ownership, tenant/session switch,
+- **Boundaries crossed** - permission/role, record ownership, account/session switch,
   logout mid-flow (the stack playbook has examples).
 - **Closest existing analogue** - the feature to follow, and how this one differs. List its
   vertical slice, one file per layer (view, view model, use case, repository, API, router,
@@ -82,13 +82,13 @@ type, file, parameter, flag, rule or entry point you plan, answer four things in
 1. **Reader** - what reads it, and does that reader actually change behavior? (A value
    computed for a screen that hides the control anyway has no reader.)
 2. **Existing mechanism** - is there already a process for this that other cases share
-   (e.g. every request type being cancelled the same way)? Search before adding a
+   (e.g. every record type being deleted the same way)? Search before adding a
    parallel rule; if the new thing is a special case, say why it must be.
 3. **Derive, don't pass** - can the destination work this out from data it already loads
-   (the request-details call by id)? Passing a precomputed answer through a router
+   (the call that fetches it by id)? Passing a precomputed answer through a router
    duplicates the rule and goes stale.
 4. **Honest scope** - does the name and doc comment claim no more and no less than the
-   code covers (self-cancel vs. all cancellation), so it isn't reused for the wrong case?
+   code covers (one case vs. all cases), so it isn't reused for the wrong case?
 
 A row you cannot justify becomes a question in the batched round, or the thing is not added.
 The table is reused as the PR description, so the reviewer gets the answers up front.
@@ -109,7 +109,7 @@ take the highest-risk ones and turn the rest into Assumptions. Structure:
    - *Actor*: who may do this; whose record is it; what if it is someone else's?
    - *Data*: source of truth, freshness, offline, empty and error states.
    - *Sequencing*: repeat taps, concurrent triggers, cancellation, ordering.
-   - *Boundaries*: tenant/session switch or logout mid-flow.
+   - *Boundaries*: account/session switch or logout mid-flow.
    - *Contract*: which API fields are guaranteed, which can be missing.
    - *Side effects*: analytics, notifications, caches to invalidate.
    - *Compatibility*: feature flag, minimum OS, existing data.

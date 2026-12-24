@@ -8,16 +8,32 @@
 # It also counts the reads and searches a session makes before its first edit. At FORGE_EXPLORE_CAP of
 # them (default 40, 0 turns it off) it tells the agent once to write down why it needs more, or to
 # start; a warning, never a block. Subagents and a session whose review is in progress are not warned.
+# A call that starts with "cd <other checkout> &&", or names a file in one, is logged there when that
+# checkout has a review in progress: a reviewer often works from outside the project it reviews.
 # FORGE_TOOL_LOG=off turns it off. Needs python3.
 set -u
 [ "${FORGE_TOOL_LOG:-on}" = off ] && exit 0
 fh="${FORGE_HOME:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 [ -f "$fh/scripts/_review_state.sh" ] && command -v python3 >/dev/null 2>&1 || exit 0
 input="$(cat)"
-cwd="$(printf '%s' "$input" | python3 -I -c 'import json,sys
-try: print(json.load(sys.stdin).get("cwd",""))
+# line 1: the session's folder; line 2: the folder the call works in, when it names one
+dirs="$(printf '%s' "$input" | python3 -I -c 'import json, os, re, shlex, sys
+try:
+    d = json.load(sys.stdin); i = d.get("tool_input") or {}; cwd = str(d.get("cwd", "")); print(cwd)
+    p = i.get("file_path") or i.get("notebook_path") or ""; to = os.path.dirname(os.path.join(cwd, str(p))) if p else ""
+    if d.get("tool_name") == "Bash":
+        w = shlex.split(re.split(r"&&|\|\||[;|\n]", str(i.get("command", "")))[0])
+        to = os.path.join(cwd, os.path.expanduser(w[1])) if len(w) == 2 and w[0] == "cd" else ""
+    print(to)
 except Exception: pass' 2>/dev/null)"
-[ -d "$cwd" ] && cd "$cwd" 2>/dev/null && top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cwd="$(printf '%s\n' "$dirs" | sed -n 1p)"; to="$(printf '%s\n' "$dirs" | sed -n 2p)"
+[ -d "$cwd" ] && cd "$cwd" 2>/dev/null || exit 0
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -d "$to" ] && t="$(git -C "$to" rev-parse --show-toplevel 2>/dev/null)" && [ "$t" != "$top" ] && (
+  # shellcheck source=scripts/_state.sh
+  cd "$t" && . "$fh/scripts/_state.sh" && . "$fh/scripts/_review_state.sh" && rd="$(review_current)" &&
+    [ -n "$(find "$rd" -name 'stamp-*' -mmin -120 2>/dev/null | head -n 1)" ] ) 2>/dev/null; then cd "$to" && top="$t"; fi
+[ -n "$top" ] || exit 0
 # shellcheck source=scripts/_state.sh
 . "$fh/scripts/_state.sh"
 # shellcheck source=scripts/_review_state.sh

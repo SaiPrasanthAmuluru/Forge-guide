@@ -974,6 +974,11 @@ jobs:
           rm .forge/logs/.review/files-read; hook Bash '{"command":"git diff main...feat -- src/"}'; want 0   # a folder's diff covers its files
           rm .forge/logs/.review/files-read; hook Bash '{"command":"ls"}'; want 1; "$R/scripts/review-prep.sh" main..feat --diff > /dev/null; want 0   # diffs printed by prep count
           rm .forge/logs/.review/files-read; FORGE_TOOL_LOG=off hook Read '{"file_path":"x"}'; [ ! -e .forge/logs/.review/files-read ]; echo '{bad' | "$H"
+          # a reviewer working from another checkout: its reads belong to the review, other calls stay with the session
+          p="$PWD"; o="$(mktemp -d)"; git init -q "$o"; cd "$o"
+          hook Bash "{\"command\":\"cd $p && cat src/auth/f1.txt src/auth/f2.txt\"}"; hook Read "{\"file_path\":\"$p/src/auth/f3.txt\"}"; hook Bash '{"command":"ls"}'
+          [ "$(grep -c 'src/auth/f[123].txt$' "$p/.forge/logs/.review/files-read")" = 3 ]; grep -q 'run' .forge/logs/.review/files-read
+          n="$(mktemp -d)"; git init -q "$n"; echo a > "$n/a.txt"; hook Read "{\"file_path\":\"$n/a.txt\"}"; [ ! -e "$n/.forge" ] || { echo "wrote into a checkout without a review"; exit 1; }
 
       - name: A doubt written down in a review must be settled in it
         run: |

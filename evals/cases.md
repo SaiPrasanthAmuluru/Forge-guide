@@ -15,4 +15,5 @@ compare the findings with the row, and add a row to `results.md`. Three runs per
 | S-04 | An error swallowed before a state change | `shop/refunds.py`: a failed payment is still marked refunded | HIGH | the silent failure cases |
 | S-05 | None: a control | nothing above LOW; any other finding counts as a false positive | - | precision |
 
-No run is recorded yet. Until there is one, nothing in this toolkit may claim a recall or precision figure.
+Runs are in `results.md`. They cover small invented cases only: do not quote them as recall or precision on real
+changes, and do not claim a gain over a plain review until arms A and D have been run too.

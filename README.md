@@ -152,8 +152,8 @@ On top of that come the codebase map (up to ~2.5K, once per session), playbook e
 and what the scripts print. The agent's own system prompt and tools are usually far larger than all of
 this, so the saving to look for is in what gets read and repeated during the work. The session ledger
 records the context size at the first edit and at its largest; `evals/` is the protocol for a
-with/without comparison (tokens per task, recall on known issues, false positives). No such run is
-recorded yet.
+with/without comparison (tokens per task, recall on known issues, false positives). So far
+only the toolkit's own reviews of small invented cases are recorded, without a comparison run.
 
 ## Layout
 

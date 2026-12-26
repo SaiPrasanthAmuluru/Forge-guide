@@ -48,7 +48,7 @@ file order was not read, the review is partial and cannot approve. The author of
 
 ## 4. Answer
 
-```
+```text
 Reviewed: <base>..<head> | Pass: independent | Mode: <mode> | Coverage: full | HIGH read: N/N
 [HIGH] path/file.ext:12 - what goes wrong, and when
 Fix: the smallest change that works

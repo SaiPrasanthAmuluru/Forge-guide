@@ -82,7 +82,7 @@ H-01 and H-02 from the section above.
 | H-01 | 18/18 | 18/18 | 23,100 | 14,600 | 45 s | 33 s |
 | H-02 (without the weakened test) | 12/12 | 12/12 | 20,700 | 12,300 | 38 s | 25 s |
 | H-03, 20 files | 21/21 | 21/21 | 37,000 | 28,200 | 61 s | 48 s |
-| H-04, Swift, needs a playbook entry | 12/12 | 12/12 | 23,800 | 15,400 | 54 s | 33 s | <!-- forge-allow -->
+| H-04, Swift, needs a playbook entry | 12/12 | 12/12 | 23,800 | 15,400 | 54 s | 33 s <!-- forge-allow --> |
 | Mean | 63/63 | 63/63 | 26,100 | 17,600 (-33%) | 49 s | 35 s (-30%) |
 
 - The weakened test in H-02: 3/3 for both. S-01, the flag nobody reads: 3/3 for the short one; the 474-byte prompt missed it.

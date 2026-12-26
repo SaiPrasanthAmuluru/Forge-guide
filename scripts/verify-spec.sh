@@ -15,7 +15,7 @@
 #   --base  where the change starts; default the merge-base with origin/HEAD, main or master.
 # Effective Mode: the "Mode:" line of the project's AGENTS.md (else the toolkit's), lowered to
 # diff-scope.sh's suggestion for base...HEAD, and strict when it lists a HIGH-risk file - the
-# same rule as memory/workflow.md "After writing code" step 4.
+# same rule as memory/workflow-spec.md "After writing code" step 4.
 # Run it inside the project's git checkout. Bash 3.2 / BSD safe.
 
 set -u

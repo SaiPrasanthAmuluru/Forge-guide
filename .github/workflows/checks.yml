@@ -136,7 +136,21 @@ jobs:
             (cd "$i" && python3 -c 'import sys; sys.path.insert(0, "."); import shop.views, shop.refunds, tests.test_orders as t; t.test_total_and_label()' && "$R/scripts/review-prep.sh" main..change > prep.txt && grep -q '^HIGH\|tok ' prep.txt)
             if git -C "$i" log --all --format=%B | grep -qi 'planted\|mistake\|bug'; then echo "$i gives its answer away"; exit 1; fi
           done
+          for i in H-01 H-02 H-03 H-04 H-05 H-06; do
+            "$R/evals/make-case.sh" "$i" "$PWD/$i" > /dev/null; grep -q "^| $i |" "$R/evals/cases.md"; (cd "$i" && python3 -m compileall -q . && "$R/scripts/review-prep.sh" main..change > prep.txt && grep -q 'tok ' prep.txt)
+            if git -C "$i" grep -qiwE 'planted|mistakes?|bugs?' main change || git -C "$i" log --all --format=%B | grep -qiwE 'planted|mistakes?|bugs?'; then echo "$i gives its answer away"; exit 1; fi
+          done
           if "$R/evals/make-case.sh" S-01 "$PWD/S-01" 2>/dev/null; then echo "wrote into an existing folder"; exit 1; fi
+
+      - name: The coding tasks build, and the untouched project fails their hidden checks
+        run: |
+          set -e
+          B="$GITHUB_WORKSPACE/evals/build"; cd "$(mktemp -d)"
+          for i in B-01 B-02 B-03 B-04; do
+            "$B/new.sh" "$i" "$PWD/$i" > /dev/null; grep -q "^| $i |" "$B/../cases.md"; "$B/score.py" "$i" "$i" > out.txt
+            grep -q "^$i [0-9]*/[1-9].* own_tests=ok files=0 " out.txt && ! grep -q 'failed=- ' out.txt || { cat out.txt; exit 1; }
+            [ ! -e "$i/tasks" ] && [ ! -e "$i/hidden" ]
+          done
 
       - name: shortcuts.sh lists the marked simplifications, all or added since a base
         run: |
@@ -384,6 +398,9 @@ jobs:
           echo "$out" | grep -q 'would comment on src/a.txt:2 \[MEDIUM\]'
           echo "$out" | grep -q 'not on a changed line (kept in summary): 1'
           echo "$out" | grep -A3 'summary comment' | grep -q 'Reviewed:'   # heading fallback: the summary is not swallowed
+          printf 'Reviewed: a..b\n\n[HIGH] a.txt:2 - breaks\nFix: keep this with it\n```suggestion\nx\n\ny\n```\n\nStays in the summary\n[LOW] a.txt:3 - last' > "$t/s.md"   # the lines under an entry go with it
+          PATH="$t/bin:$PATH" scripts/review-post.sh "$t/s.md" me/p 1 abc --dry-run > "$t/s.out"; grep -q 'a.txt:2 \[HIGH\]' "$t/s.out"; grep -q 'a.txt:3 \[LOW\]' "$t/s.out"; grep -q 'Stays in the summary' "$t/s.out"
+          if grep -qE 'keep this|suggestion|- last' "$t/s.out"; then echo 'part of a finding was left in the summary'; cat "$t/s.out"; exit 1; fi
 
       - name: review-post updates instead of duplicating, keeps the summary out and stops on a moved head
         run: |
@@ -507,6 +524,8 @@ jobs:
           "$P" r.md 5 "$C" --dry-run > plan.json
           python3 -c 'import json,sys; p=json.load(open("plan.json")); assert len(p["threads"])==1 and p["threads"][0]["line"]==2 and p["threads"][0]["path"]=="src/a.txt", p; assert p["unanchored"]==["LOW a.txt:99"], p; assert p["summary"]["status"]=="active"; assert "Summary text" in p["summary"]["content"] and "sha=" in p["summary"]["content"]'
           if grep -q '^POST' "$t/log"; then echo "dry-run posted"; exit 1; fi
+          printf 'Reviewed: a..b\n\n[HIGH] a.txt:2 - breaks\nFix: keep this with it\n```suggestion\nx\n\ny\n```\n\nStays in the summary\n[LOW] a.txt:4 - last' > s.md; "$P" s.md 5 "$C" --dry-run > s.json   # the lines under an entry go with it
+          python3 -c 'import json; p=json.load(open("s.json")); a,b=p["threads"]; s=p["summary"]["content"]; assert "Fix: keep" in a["content"] and "y\n```" in a["content"] and "last" in b["content"], p; assert "Stays in" in s and "Fix: keep" not in s and "last" not in s, s'
           "$P" r.md 5 "$C" > o1.json
           [ "$(grep -c '^POST .*/threads' "$t/log")" = 2 ]
           grep '^POST' "$t/log" | head -1 | grep -q '"rightFileStart": {"line": 2' 
@@ -653,6 +672,8 @@ jobs:
           R="$GITHUB_WORKSPACE"; cd "$(mktemp -d)"; git init -q .; mkdir -p .forge/logs
           "$R/scripts/ledger-append.sh" "Zebra login" fix strict 12k 1 0 "IOS-001" "zebra note" >/dev/null; "$R/scripts/ledger-append.sh" "Zebra two" zebrawork zebramode 3k 0 0 - - >/dev/null  # forge-allow
           "$R/scripts/phase-log.sh" "Zebra login" review 5k 3 "zebra cause" n >/dev/null; "$R/scripts/finding-log.sh" "Zebra login" HIGH ci true "zebra check" "IOS-001" "zebra" >/dev/null  # forge-allow
+          grep -q '| fix | strict | - |' .forge/logs/token-ledger.md || { echo "a typed token number was recorded"; exit 1; }
+          sed -i.bak 's/| fix | strict | - |/| fix | strict | 12000 |/; s/| zebrawork | zebramode | - |/| zebrawork | zebramode | 3000 |/' .forge/logs/token-ledger.md; sed -i.bak 's/| review | - |/| review | 5000 |/' .forge/logs/phase-ledger.md
           printf '2026-12-10 10:00\ts1\tzebra-app\tm\t9\t5\t1\t4\t100\t1000\t50\t0\t0\t1150\tlite\t0\tscripts/zebra.sh\n' | "$R/scripts/session-ledger.sh" add --no-refresh
           "$R/scripts/report-metrics.sh" --share > s.md 2>/dev/null; if grep -niE 'zebra|IOS-|\.sh' s.md; then echo "a name leaked"; exit 1; fi  # forge-allow
           grep -q '| fix | 1 | 1 | 12000 |' s.md && grep -q '| other | 1 | 1 | 3000 |' s.md && grep -q '| strict | 1 | 1 | 12000 |' s.md && grep -q '| HIGH | 1 | 0 | 0 |' s.md && grep -q '1 sessions' s.md || { cat s.md; exit 1; }
@@ -952,7 +973,7 @@ jobs:
           "$P" feat~0..feat > /dev/null 2>&1 || true; rv main~0..feat 5/5; want 0
           rv "$(git rev-parse main | tr 0-9a-f a-f0-9)..feat" 5/5; want 1        # a stamp of another base does not count
           mkdir -p 'src/auth/(x)'; echo a > 'src/auth/(x)/p.txt'; git add src; git commit -qm paren; "$P" main..feat > /dev/null; rv main..feat '6/6 (src/auth/(x)/p.txt, src/auth/f1.txt)'; want 0
-          echo z > src/auth/f1.txt; "$P" --local > /dev/null; rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 1/1; want 0
+          printf '%s\n' r.md p.md out.txt prep.txt >> .git/info/exclude; echo z > src/auth/f1.txt; "$P" --local > /dev/null; rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 1/1; want 0
           rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted)" 0/0; want 1
           [ -z "$(git status --porcelain | grep -v 'src/auth/f1.txt\|r.md\|p.md\|out.txt\|prep.txt')" ] || { git status --short; exit 1; }
 
@@ -974,6 +995,124 @@ jobs:
           rm .forge/logs/.review/files-read; hook Bash '{"command":"git diff main...feat -- src/"}'; want 0   # a folder's diff covers its files
           rm .forge/logs/.review/files-read; hook Bash '{"command":"ls"}'; want 1; "$R/scripts/review-prep.sh" main..feat --diff > /dev/null; want 0   # diffs printed by prep count
           rm .forge/logs/.review/files-read; FORGE_TOOL_LOG=off hook Read '{"file_path":"x"}'; [ ! -e .forge/logs/.review/files-read ]; echo '{bad' | "$H"
+          # a reviewer working from another checkout: its reads belong to the review, other calls stay with the session
+          p="$PWD"; o="$(mktemp -d)"; git init -q "$o"; cd "$o"
+          hook Bash "{\"command\":\"cd $p && cat src/auth/f1.txt src/auth/f2.txt\"}"; hook Read "{\"file_path\":\"$p/src/auth/f3.txt\"}"; hook Bash '{"command":"ls"}'
+          [ "$(grep -c 'src/auth/f[123].txt$' "$p/.forge/logs/.review/files-read")" = 3 ]; grep -q 'run' .forge/logs/.review/files-read
+          n="$(mktemp -d)"; git init -q "$n"; echo a > "$n/a.txt"; hook Read "{\"file_path\":\"$n/a.txt\"}"; [ ! -e "$n/.forge" ] || { echo "wrote into a checkout without a review"; exit 1; }
+
+      - name: A pass needs its label, the code it read and an honest build claim; a known limit is a finding
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; V="$R/scripts/verdict-check.sh"; H="$R/adapters/claude-code/hooks/tool-log.sh"; export FORGE_HOME="$R"
+          cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; echo a > r.txt; git add .; git commit -qm b
+          git checkout -qb feat; echo b > r.txt; git commit -qam h; "$R/scripts/review-prep.sh" main..feat --diff > prep.txt
+          grep -q 'Built: no | Tests run: no' prep.txt; printf '%s\n' r.md out.txt prep.txt >> .git/info/exclude
+          rv() { printf 'Reviewed: %s | Mode: fast | Coverage: full%s\n\n%b\n\nVerdict: %s\n' "$1" "$2" "$3" "$4" > r.md; }
+          want() { set +e; "$V" r.md > out.txt 2>&1; r=$?; set -e; [ "$r" = "$1" ] && grep -q -e "$2" out.txt || { echo "want $1 '$2', got $r"; cat r.md out.txt; exit 1; }; }
+          I="main..$(git rev-parse --short feat) | Pass: independent"
+          rv 'main..feat' '' 'None.' Approve; want 1 'has no "Pass'
+          rv "$I" '' 'None.' Approve; want 0 'label: read-only review (Built: no, Tests run: no)'
+          rv "$I" '' 'The old rows stay: a known limit.' Approve; want 1 'known limit is mentioned'
+          rv "$I" '' '[LOW] r.txt:1 - known limit: old rows stay -> say so' Approve; want 0 '^ok'
+          rv "$I" '' 'No known issues.' Approve; want 0 '^ok'
+          # built and tested: the claim against the log
+          hook() { python3 -c 'import json,os,sys; print(json.dumps({"session_id":"s1","cwd":os.getcwd(),"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1" | "$H" > /dev/null; }
+          hook 'ls'; rv "$I" ' | Built: yes | Tests run: yes' 'None.' Approve; want 1 'log shows no test'
+          hook 'make'; rv "$I" ' | Built: yes | Tests run: no' 'None.' Approve; want 0 'Built: yes, Tests run: no'
+          hook 'CI=1 npm test'; rv "$I" ' | Built: yes | Tests run: yes' 'None.' Approve; want 0 '^ok'; ! grep -q 'read-only' out.txt || exit 1
+          # the branch moves: a pass is out of date, a request for changes is not
+          git commit -q --allow-empty -m "same code"; want 0 '^ok'
+          echo c > r.txt; git commit -qam fix; want 1 'refs/heads/feat changed after this review'
+          rv "$I" '' '[HIGH] r.txt:1 - wrong -> fix' 'Request changes'; want 0 '^ok'
+          "$R/scripts/review-prep.sh" main..HEAD > /dev/null; rv 'main..HEAD | Pass: independent' '' 'None.' Approve; want 0 '^ok'
+          # a range that is history already is not watched
+          "$R/scripts/review-prep.sh" main..feat~1 > /dev/null; rv 'main..feat~1 | Pass: independent' '' 'None.' Approve; want 0 '^ok'
+          # uncommitted work
+          echo d > r.txt; "$R/scripts/review-prep.sh" --local > /dev/null; rv "local changes on feat @ $(git rev-parse --short HEAD) (uncommitted) | Pass: independent" '' 'None.' Approve; want 0 '^ok'
+          echo e > r.txt; want 1 'the working tree changed after this review'; git checkout -q r.txt
+          # a pull request that got a new commit since
+          o="$(mktemp -d)"; git init -q --bare "$o"; git remote add origin "$o"; pr() { git push -qf origin main "$(git commit-tree -p main -p "$1" -m m "$1^{tree}")":refs/pull/7/merge 2>/dev/null; }
+          pr feat~1; "$R/scripts/review-prep.sh" 7 > prep.txt; rv "$(sed -n 's/.*Reviewed: \([^ ]*\) .*/\1/p' prep.txt) | Pass: independent" '' 'None.' Approve; want 0 '^ok'
+          pr feat; want 1 'PR 7 changed after this review'
+
+      - name: No access to a pull request stops the review before anything is loaded
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-prep.sh"; t="$(mktemp -d)"; mkdir "$t/bin"; cd "$t"; git init -q -b main r; cd r; git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm b
+          git remote add origin https://dev.azure.com/o/p/_git/r; g="$(command -v git)"
+          printf '#!/bin/sh\n[ "$1" = fetch ] && { cat "%s/err" >&2; exit 128; }\nexec "%s" "$@"\n' "$t" "$g" > "$t/bin/git"; printf '#!/bin/sh\nexit 1\n' > "$t/bin/az"; chmod +x "$t/bin/"*; export PATH="$t/bin:$PATH"
+          run() { set +e; "$P" "$@" > "$t/out" 2>&1; rc=$?; set -e; }
+          echo "fatal: unable to access 'https://me:secret@dev.azure.com/o/': The requested URL returned error: 403" > "$t/err"
+          run 7; [ "$rc" = 4 ] && grep -q '^NO ACCESS' "$t/out" && ! grep -q 'secret\|-- TRIAGE\|-- PLAYBOOK' "$t/out" || { cat "$t/out"; exit 1; }
+          git checkout -qb feat; echo b > f; git commit -qam h; run feat main; [ "$rc" = 0 ] && grep -q '^warning: could not fetch' "$t/out" || { cat "$t/out"; exit 1; }
+          echo "fatal: couldn't find remote ref refs/pull/7/merge" > "$t/err"; run 7; [ "$rc" = 1 ] && grep -q 'Could not resolve PR 7' "$t/out" || { cat "$t/out"; exit 1; }
+
+      - name: Earlier findings on the touched files are shown again
+        run: |
+          set -e
+          P="$GITHUB_WORKSPACE/scripts/review-prep.sh"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n; echo a > r.txt; echo a > s.txt; git add .; git commit -qm b
+          git checkout -qb feat; echo b > r.txt; git commit -qam h; mkdir -p .forge/resume
+          printf '[HIGH] r.txt:1 - wrong\n[LOW] r.txt:1 - small\n[HIGH] s.txt:1 - other file\n' > .forge/resume/pr-1.review.md
+          "$P" main..feat > o.txt; [ "$(awk '/^-- EARLIER/{f=1;next} /^-- /{f=0} f&&NF' o.txt | wc -l | tr -d ' ')" = 1 ] && grep -q 'pr-1.review.md: \[HIGH\] r.txt:1' o.txt || { cat o.txt; exit 1; }
+
+      - name: pre-pr finds tests that never run, stale documents, missing languages and uncovered lines
+        run: |
+          set -e
+          X="$GITHUB_WORKSPACE/scripts/pre-pr.sh"; cd "$(mktemp -d)"; git init -q -b main .; git config user.email a@b; git config user.name n
+          mkdir -p docs src locales res/values res/values-fr A/en.lproj A/fr.lproj Pkg/Tests/T Pkg/Tests/Odd  # forge-allow
+          printf 'export class OrderCard {}\nexport class Order {}\n' > src/card.ts; echo 'An Order is placed.' > docs/b-spec.md; printf 'export class OldThing {}\n' > src/old.ts; echo 'OrderCard draws; OldThing too.' > docs/a.md
+          for l in en fr de; do printf '{"a":{"b":"x"}}' > locales/$l.json; done
+          for v in values values-fr; do printf '<resources><string name="a">x</string></resources>' > res/$v/strings.xml; done
+          for l in en fr; do printf '"a" = "x";\n' > A/$l.lproj/L.strings; done  # forge-allow
+          printf '{"sourceLanguage":"en","strings":{"a":{"localizations":{"fr":{"stringUnit":{"state":"translated","value":"x"}}}}}}' > C.xcstrings  # forge-allow
+          printf 'let package = Package(targets: [.testTarget(name: "T")])\n' > Pkg/Package.swift  # forge-allow
+          git add .; git commit -qm b; git checkout -qb feat
+          run() { set +e; "$X" "$@" > ../o.txt 2>&1; rc=$?; set -e; }; has() { grep -q -e "$1" ../o.txt || { echo "missing: $1"; cat ../o.txt; exit 1; }; }
+          run main; [ "$rc" = 0 ]; has 'nothing to fix'
+          # each problem on its own, then its fix
+          echo x > Pkg/Tests/Odd/OTests.swift; run --local; [ "$rc" = 1 ]; has 'OTests.swift: in no target'; mv Pkg/Tests/Odd/OTests.swift Pkg/Tests/T/; run --local; [ "$rc" = 0 ]; has '^ok  *new tests (1 added)'  # forge-allow
+          git rm -q src/old.ts; run --local; [ "$rc" = 1 ]; has 'docs/a.md: OldThing'; echo 'OrderCard draws.' > docs/a.md; run --local; [ "$rc" = 0 ]
+          git add .; git commit -qm one; printf 'export class OrderCard { a = 1 }\nexport class Order {}\n' > src/card.ts; echo n > docs/n-spec.md; run --local; [ "$rc" = 0 ]; has '^look .*not touched'; has 'docs/a.md: OrderCard'; has 'tests (0 added)'; ! grep -q 'b-spec' ../o.txt || { cat ../o.txt; exit 1; }
+          printf '{"a":{"b":"x","c":"y"}}' | tee locales/en.json > locales/fr.json; run --local; [ "$rc" = 1 ]; has '"a.c": not in de'; cp locales/en.json locales/de.json; run --local; [ "$rc" = 0 ]
+          printf '<resources><string name="a">x</string><string name="n">y</string><string name="k" translatable="false">z</string></resources>' > res/values/strings.xml; run --local; [ "$rc" = 1 ]; has '"n": not in fr'; ! grep -q '"k"' ../o.txt; cp res/values/strings.xml res/values-fr/
+          printf '"a" = "x";\n"n" = "y";\n' > A/en.lproj/L.strings; run --local; [ "$rc" = 1 ]; has '"n": not in fr'; iconv -f UTF-8 -t UTF-16 A/en.lproj/L.strings > A/fr.lproj/L.strings; run --local; [ "$rc" = 0 ]  # forge-allow
+          printf '{"sourceLanguage":"en","strings":{"a":{"localizations":{"fr":{"stringUnit":{"state":"translated","value":"x"}}}},"n":{},"s":{"shouldTranslate":false}}}' > C.xcstrings; run --local; [ "$rc" = 1 ]; has 'C.xcstrings "n": not in fr'; ! grep -q '"s"' ../o.txt; git checkout -q C.xcstrings  # forge-allow
+          git add .; git commit -qm two; printf 'a\nb\nc\nd\n' > src/n.ts; git add .; git commit -qm three
+          printf 'SF:/ci/src/n.ts\nDA:1,1\nDA:2,1\nDA:3,0\nDA:4,1\nend_of_record\n' > ../l.info; run main --coverage ../l.info; [ "$rc" = 0 ]; has 'coverage 75% (3 of 4'; has 'n.ts: lines 3'; run main --coverage ../l.info --min 80; [ "$rc" = 1 ]
+          printf '{"/ci/src/n.ts":[{"line":1,"isExecutable":true,"executionCount":2},{"line":2,"isExecutable":false},{"line":3,"isExecutable":true,"executionCount":0}]}' > ../c.json; run main --coverage ../c.json; has 'coverage 50% (1 of 2'
+          run nosuch; [ "$rc" = 2 ]; [ -z "$(git status --porcelain)" ]
+
+      - name: Ledger tokens are measured, a review needs its row, and the ledgers must add up
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; export FORGE_HOME="$R" CLAUDE_CONFIG_DIR="$PWD/../cfg.$$" CLAUDE_CODE_SESSION_ID=abc-1  # forge-allow
+          H="$R/adapters/claude-code/hooks"; d="$CLAUDE_CONFIG_DIR/projects/p"; mkdir -p "$d/abc-1/subagents"  # forge-allow
+          use() { printf '{"type":"assistant","message":{"id":"%s","usage":{"input_tokens":%s,"cache_creation_input_tokens":10,"cache_read_input_tokens":9999,"output_tokens":5}}}\n' "$1" "$2"; }
+          { use m1 100; use m1 100; } > "$d/abc-1.jsonl"; use s1 20 > "$d/abc-1/subagents/agent-1.jsonl"
+          cd "$(mktemp -d)"; git init -q .; git config user.email a@b; git config user.name n; echo a > f; git add .; git commit -qm 1; export CLAUDE_PROJECT_DIR="$PWD"  # forge-allow
+          "$R/scripts/ledger-append.sh" one fix fast 60k 0 0 - - > o.txt 2>&1; grep -q 'typed, not measured' o.txt && grep -q 'tokens: 150' o.txt || { cat o.txt; exit 1; }; rm o.txt
+          use m2 1000 >> "$d/abc-1.jsonl"; "$R/scripts/ledger-append.sh" two fix fast - 0 0 - - | grep -q 'tokens: 1015)'; "$R/scripts/phase-log.sh" one review - 1 - - | grep -q 'tokens: 1165)'
+          "$R/scripts/report-metrics.sh" --check > ../m.$$ && grep -q '2 task rows with a figure sum to 1165; average 582' ../m.$$ || { cat ../m.$$; exit 1; }
+          use m3 500 >> "$d/abc-1.jsonl"; "$R/scripts/phase-log.sh" one rework - 1 - - > /dev/null; set +e; "$R/scripts/report-metrics.sh" --check > ../m.$$; rc=$?; set -e; [ "$rc" = 3 ] && grep -q MISMATCH ../m.$$
+          "$R/scripts/ledger-append.sh" "failed attempt" other fast - 0 0 - - > /dev/null; "$R/scripts/report-metrics.sh" --check > /dev/null
+          (unset CLAUDE_CODE_SESSION_ID; "$R/scripts/ledger-append.sh" three fix fast - 0 0 - - | grep -q 'tokens: -)')  # forge-allow
+          # the stop hook: a review without a row
+          stop() { echo '{"session_id":"abc-1"}' | "$H/stop-final-check.sh"; }
+          [ -z "$(stop)" ]; printf '{"session_id":"abc-1","agent_id":"x9","cwd":"%s","tool_name":"Bash","tool_input":{"command":"%s/scripts/review-prep.sh 7 --diff"}}' "$PWD" "$R" | "$H/tool-log.sh"
+          stop | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["decision"]=="block" and "ledger-append.sh" in d["reason"]'
+          [ -z "$(echo '{"session_id":"other"}' | "$H/stop-final-check.sh")" ]; echo '{"session_id":"abc-1","stop_hook_active":true}' | "$H/stop-final-check.sh" | grep -q block && exit 1
+          "$R/scripts/ledger-append.sh" "a review" review fast - 0 0 - - > /dev/null; [ -z "$(stop)" ]
+
+      - name: Branch switches are gated and doctor names missing deny rules
+        run: |
+          set -e
+          R="$GITHUB_WORKSPACE"; G="$R/adapters/claude-code/hooks/command-gate.sh"; export FORGE_HOME="$R" CLAUDE_CONFIG_DIR="$(mktemp -d)"  # forge-allow
+          for c in 'git checkout main' 'git -C ../r switch x' 'cd a && git stash' 'git reset --hard'; do printf '{"tool_input":{"command":"%s"}}' "$c" | "$G" | grep -q '"ask"' || { echo "not gated: $c"; exit 1; }; done
+          for c in 'git diff' 'git log --grep=switch' 'git show stash.txt'; do [ -z "$(printf '{"tool_input":{"command":"%s"}}' "$c" | "$G")" ] || { echo "gated wrongly: $c"; exit 1; }; done
+          s="$CLAUDE_CONFIG_DIR/settings.json"; cd "$(mktemp -d)"  # forge-allow
+          printf '{"permissions":{"deny":["Bash(git push *)"]}}' > "$s"; "$R/scripts/doctor.sh" --offline > o.txt || { cat o.txt; exit 1; }; grep -q 'missing deny rule.*git switch' o.txt; ! grep 'missing deny' o.txt | grep -q 'git push' || exit 1
+          cp "$R/adapters/claude-code/settings.json" "$s"; "$R/scripts/doctor.sh" --offline | grep -q 'ok .*git deny rules'
 
       - name: A doubt written down in a review must be settled in it
         run: |

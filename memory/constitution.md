@@ -78,7 +78,7 @@ Tiers:
 - Clarifying questions: one batched round, menu-style options where possible, not serial
   freeform back-and-forth.
 - Reference code by file:line instead of pasting full files into context when possible.
-- Log every spec-gated task's rough token cost in `logs/token-ledger.md`.
+- Log every spec-gated task's tokens with `scripts/ledger-append.sh`.
 
 ## Style [SUGGESTED] - last-verified: <date>
 

@@ -7,7 +7,8 @@
 # the shell linter), FORGE_HOME, that the current folder is a git checkout with an origin, and one cheap
 # read-only API call to the origin's host (GitHub: gh api rate_limit; Azure DevOps: the repository,
 # with the token pr-threads.sh uses). An Azure 401/403 often means the VPN is off or the token
-# expired. Exit 0 when nothing required is missing, 1 otherwise. Read-only. Bash 3.2 / BSD safe.
+# expired. With Claude Code settings on this machine it also names the git deny rules that are missing. # forge-allow
+# Exit 0 when nothing required is missing, 1 otherwise. Read-only. Bash 3.2 / BSD safe.
 set -u
 here="$(cd "$(dirname "$0")/.." && pwd)"
 offline=0; [ "${1:-}" = "--offline" ] && offline=1
@@ -66,6 +67,22 @@ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     fi
   fi
 else warn "not inside a git checkout: run this from a project to check its remote"; fi
+
+# An agent's own settings: the deny rules that stop it switching branches or committing unasked
+cs="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"  # forge-allow
+if [ -f "$cs/settings.json" ] && command -v python3 >/dev/null 2>&1; then
+  no="$(python3 -I - "$here/adapters/claude-code/settings.json" "$cs/settings.json" .claude/settings.json .claude/settings.local.json <<'PY'
+import json, sys
+def deny(f):
+    try: return set(json.load(open(f)).get("permissions", {}).get("deny", []))
+    except (OSError, ValueError, AttributeError): return set()
+have = set().union(*map(deny, sys.argv[2:]))
+print(", ".join(sorted(r for r in deny(sys.argv[1]) if r not in have and r.replace(":*", " *") not in have)))
+PY
+)"
+  if [ -n "$no" ]; then warn "missing deny rule(s) in $cs/settings.json: $no (copy \"deny\" from adapters/claude-code/settings.json)"  # forge-allow
+  else ok "git deny rules"; fi
+fi
 
 echo
 if [ "$problems" -gt 0 ]; then echo "doctor: $problems problem(s), $warns note(s). Fix the problems above, then run it again."; exit 1; fi

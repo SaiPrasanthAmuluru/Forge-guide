@@ -25,7 +25,7 @@ Start the agent in the project you are working on, not in the toolkit folder. Op
 ## Generate or change code
 
 > Follow `<TOOLKIT>/AGENTS.md` for this task: <what you want>.
-> Fit the existing code, change only what the spec names, and do not stage, commit, push or open a PR (and do not ask whether to).
+> Fit the existing code, change only what the task needs, and do not stage, commit, push or open a PR (and do not ask whether to).
 
 ## Report on a batch of work
 

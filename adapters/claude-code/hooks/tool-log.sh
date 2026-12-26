@@ -1,23 +1,39 @@
 #!/usr/bin/env bash
 # tool-log.sh - Claude Code PostToolUse hook: log which files were really read, so that
 # scripts/verdict-check.sh can compare a review's "HIGH read: N/N" with what happened.
-# One line per call in <state>/logs/.review/files-read: time, session, kind (read, search, edit or
-# run), path relative to the checkout ("*" for a diff of the whole range, "-" for none). Counted as
+# One line per call in <state>/logs/.review/files-read: time, session, kind (read, search, edit,
+# run, build, test, or review when review-prep.sh ran), path relative to the checkout ("*" for a diff of the whole range, "-" for none). Counted as
 # read: the Read tool, git-safe.sh or git diff/show of a path, and cat, sed, head, tail or nl of a file.
 # Only paths are written, never contents or commands. Silent, never blocks: every failure exits 0.
 # It also counts the reads and searches a session makes before its first edit. At FORGE_EXPLORE_CAP of
 # them (default 40, 0 turns it off) it tells the agent once to write down why it needs more, or to
 # start; a warning, never a block. Subagents and a session whose review is in progress are not warned.
+# A call that starts with "cd <other checkout> &&", or names a file in one, is logged there when that
+# checkout has a review in progress: a reviewer often works from outside the project it reviews.
 # FORGE_TOOL_LOG=off turns it off. Needs python3.
 set -u
 [ "${FORGE_TOOL_LOG:-on}" = off ] && exit 0
 fh="${FORGE_HOME:-$(cd "$(dirname "$0")/../../.." && pwd)}"
 [ -f "$fh/scripts/_review_state.sh" ] && command -v python3 >/dev/null 2>&1 || exit 0
 input="$(cat)"
-cwd="$(printf '%s' "$input" | python3 -I -c 'import json,sys
-try: print(json.load(sys.stdin).get("cwd",""))
+# line 1: the session's folder; line 2: the folder the call works in, when it names one
+dirs="$(printf '%s' "$input" | python3 -I -c 'import json, os, re, shlex, sys
+try:
+    d = json.load(sys.stdin); i = d.get("tool_input") or {}; cwd = str(d.get("cwd", "")); print(cwd)
+    p = i.get("file_path") or i.get("notebook_path") or ""; to = os.path.dirname(os.path.join(cwd, str(p))) if p else ""
+    if d.get("tool_name") == "Bash":
+        w = shlex.split(re.split(r"&&|\|\||[;|\n]", str(i.get("command", "")))[0])
+        to = os.path.join(cwd, os.path.expanduser(w[1])) if len(w) == 2 and w[0] == "cd" else ""
+    print(to)
 except Exception: pass' 2>/dev/null)"
-[ -d "$cwd" ] && cd "$cwd" 2>/dev/null && top="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+cwd="$(printf '%s\n' "$dirs" | sed -n 1p)"; to="$(printf '%s\n' "$dirs" | sed -n 2p)"
+[ -d "$cwd" ] && cd "$cwd" 2>/dev/null || exit 0
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -d "$to" ] && t="$(git -C "$to" rev-parse --show-toplevel 2>/dev/null)" && [ "$t" != "$top" ] && (
+  # shellcheck source=scripts/_state.sh
+  cd "$t" && . "$fh/scripts/_state.sh" && . "$fh/scripts/_review_state.sh" && rd="$(review_current)" &&
+    [ -n "$(find "$rd" -name 'stamp-*' -mmin -120 2>/dev/null | head -n 1)" ] ) 2>/dev/null; then cd "$to" && top="$t"; fi
+[ -n "$top" ] || exit 0
 # shellcheck source=scripts/_state.sh
 . "$fh/scripts/_state.sh"
 # shellcheck source=scripts/_review_state.sh
@@ -44,7 +60,14 @@ elif tool == "Bash":
         try: w = shlex.split(part)
         except ValueError: w = part.split()
         if not w: continue
-        cmd = os.path.basename(w[0]); a = w[1:]
+        while w and re.match(r"[A-Za-z_]\w*=", w[0]): w = w[1:]
+        if not w: continue
+        cmd = os.path.basename(w[0]); a = w[1:]; line = " ".join([cmd] + a)
+        if cmd == "review-prep.sh": out.append(("review", "-")); continue
+        if re.match(r"(xcodebuild|xcrun|swift|go|cargo|dotnet|make|npm|pnpm|yarn|bun|npx|gradle|gradlew|mvn|mvnw|bazel|flutter|bundle|fastlane|rake|python3?)\b.*\b(test|tests|test-without-building|unittest|pytest|jest|vitest|check)\b|(pytest|jest|vitest|rspec|phpunit|ctest|tox)\b", line):
+            out.append(("test", "-")); continue
+        if cmd == "xcodebuild" and not re.search(r" -(list|version|showsdks|showBuildSettings|showdestinations)", line) or re.match(r"(swift|go|cargo|dotnet|npm run|pnpm|yarn|bun run|bazel|flutter) (build|compile)\b|(gradle|gradlew|mvn|mvnw)\b.*\b(assemble|build|compile|package)|(make|tsc|swiftc|javac)( |$)", line):
+            out.append(("build", "-")); continue
         if cmd in ("git-safe.sh", "git") and a and a[0] in ("diff", "show"):
             flags = [x for x in a if x.startswith("-") and x != "--"]
             if any(re.match(r"--(stat|shortstat|numstat|name-only|name-status|summary|dirstat|quiet)", x) for x in flags) or "-s" in flags: continue

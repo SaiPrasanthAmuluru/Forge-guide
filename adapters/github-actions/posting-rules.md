@@ -16,7 +16,7 @@ else. Steps without a model then:
 1. Refuse to post when the first non-blank line is not the `Reviewed:` header.
 2. Run `scripts/verdict-check.sh`; a verdict softer than the findings fails the job, nothing posted.
 3. Run `scripts/review-post.sh` with the workflow token: each finding written as
-   `### [SEVERITY] Category - path:line` or one-line `[SEVERITY] path:line - ...` that lands on a
+   `### [SEVERITY] Category - path:line` or `[SEVERITY] path:line - ...` (up to the next blank line) that lands on a
    changed line becomes an inline comment
    there; everything else (summary, verdict, counts, checks run, unanchored findings, the
    earlier-threads section) becomes one summary comment. Findings end at the

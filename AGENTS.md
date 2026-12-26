@@ -23,6 +23,7 @@ Everything else is read when a step names it. Plain questions and chat need noth
   action; do not ask whether to. Say the work is ready and stop.
 - Code stays local: no third-party services for source or diffs; install or connect nothing unasked.
 - Don't run builds or test suites unless asked; say what to run. The read-only toolkit scripts are fine.
+- One session per pull request; changes to this toolkit get a session of their own.
 - Say what was read, what was not, and what is assumed; never claim "done" before the checks ran.
 
 ## Pick the path
@@ -33,8 +34,9 @@ Everything else is read when a step names it. Plain questions and chat need noth
   four rules, a short handoff. No spec, map or independent pass. If `scripts/diff-scope.sh
   --local` then suggests a mode above `fast`, or the change grew, switch to the full path.
 - **Full** - everything else (features, risky fixes, refactors, API integrations): read
-  `memory/workflow.md` and follow it (spec gate, map -> flow -> questions -> code, impact and
-  reuse scans, quality gate, independent review).
+  `memory/workflow.md` and follow it (understand, agree on a short plan, write, check,
+  independent review). When the developer asks for a written spec, or the work will span
+  sessions, follow `memory/workflow-spec.md` instead.
 - **Review** - a PR, range or local changes: `review/review-prompt.md`, in a fresh context
   where one exists (a read-only reviewer subagent or another session).
 - **Toolkit changes** - also read `memory/maintenance.md`.

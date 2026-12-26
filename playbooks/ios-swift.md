@@ -9,7 +9,7 @@ drift apart.
 When a new recurring pattern shows up (a second real instance of something not already
 listed here), add it - this file grows from actual mistakes, not from theory.
 
-<!-- always-in-review: IOS-043 IOS-047 -->
+<!-- always-in-review: IOS-043 IOS-047 IOS-080 -->
 
 ---
 
@@ -775,3 +775,60 @@ in a configuration where the flag was off.
 everything it switches (files, targets, whole `#if` blocks, defaults read elsewhere) and the value it
 has in every configuration that ships. Keep the block as narrow as the thing it is meant to hide, and
 build or test at least one configuration with it on and one with it off.
+
+### IOS-080 - Heavy work on the main actor freezes the screen, also inside `async` code and `Task {}` [HIGH]
+
+**Seen:** Changes that froze the screen passed review: the review did not ask which actor the work ran on.
+**Action:** For file, database, decoding, image, HTML and whole-collection work, name the actor it runs on.
+A `Task {}` made in `@MainActor` code stays on the main actor, and so does synchronous code called there, an
+`async` function of a `@MainActor` type, and everything unmarked when the target's default isolation is `MainActor`
+(IOS-018). Where nonisolated `async` functions run depends on the project's `NonisolatedNonsendingByDefault`
+setting: check it. Blocking counts too: `queue.sync`, a semaphore, a lock or `performAndWait` waits for whatever
+holds it. Move the work to its own actor, a `@concurrent` function or a background context, and return only the
+result. Check work started by `body`, `init`, scrolling and each keystroke first.
+
+### IOS-081 - List every path of a change: all parts of the request, every delete, users without the feature [HIGH]
+
+**Seen:** The headers of a request described newer data than its body; a count stayed old on two of the ways to
+delete; users without the feature got a changed request, though the change was described as not touching them.
+**Action:** Before review, write down the paths and check each one: URL, body and headers built from the same reading;
+every way to delete (swipe, menu, bulk, sync, sign-out); and a user without the feature, whose request must be the
+same as before the change, shown by a test. IOS-047 does the same for screens and row types.
+
+### IOS-082 - Test a null and a zero in every new field, also inside a list [MEDIUM]
+
+**Seen:** One null inside a list made decoding drop the whole value.
+**Action:** For each field the change starts to read, add a decoding test with null, with zero or empty, and, for a
+list, with one null among good items. The good items must survive. An id of zero follows IOS-061.
+
+### IOS-083 - Compare with the default branch, not with somebody's unmerged branch [MEDIUM]
+
+**Seen:** A change was judged against code on another person's branch that was not merged, so the difference and the
+advice were about code that did not exist for users.
+**Action:** Say which branch and commit a comparison used, and take the default branch unless the task names another.
+When the change depends on unmerged work, say so as an open point.
+
+### IOS-084 - A claim about another platform needs a file reference, or is marked unverified [MEDIUM]
+
+**Seen:** A statement about how the other app behaves was used as a reason, and nobody had opened its code.
+**Action:** Name the file and line that show it, or write "unverified" next to the claim and ask the owner of that app.
+Never lower a severity on an unverified claim.
+
+### IOS-085 - When two apps fix the same bug, compare the values each one sends [HIGH]
+
+**Seen:** Two apps fixed one bug separately and sent different ids for the same thing.
+**Action:** Put the final request of both side by side, field by field: ids, types, defaults and what is left out.
+When the other app's request cannot be read, list the fields to confirm with its owner before release.
+
+### IOS-086 - A fix made after a review gets the same review as the change [HIGH]
+
+**Seen:** A fix copied a component and stopped loading after the first page; it had only been skimmed.
+**Action:** Run the review again on the commits since the reviewed head, at the same depth, and write a new verdict.
+`scripts/verdict-check.sh` refuses a pass once the branch has moved.
+
+### IOS-087 - A change to a saved setting or to startup: check for lock-out and for a second cause [HIGH]
+
+**Seen:** Removing a stored security setting while signed out turned the protection off.
+**Action:** Walk through signed in, signed out, first launch, update from the old version, and a missing or unreadable value.
+In each, the user must not be locked out and a protection must not switch off silently. When this fixes a bug, look for a
+second cause before closing it.

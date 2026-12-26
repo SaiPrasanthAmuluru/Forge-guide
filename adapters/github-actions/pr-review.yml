@@ -62,7 +62,7 @@ jobs:
             Run the toolkit scripts by path (.forge-toolkit/scripts/diff-scope.sh, impact.sh,
             reuse-scan.sh, playbook.sh). Pick the playbook for the project's language with
             playbook.sh stacks; skip playbooks if none matches.
-            Post the finished review (header, findings, verdict, Checks run) as the PR comment.
+            Post the finished review (header, findings, verdict, Not checked) as the PR comment.
           claude_args: |
             --max-turns 30
             --allowedTools Read,Grep,Glob,Bash(.forge-toolkit/scripts/git-safe.sh:*),Bash(.forge-toolkit/scripts/diff-scope.sh:*),Bash(.forge-toolkit/scripts/impact.sh:*),Bash(.forge-toolkit/scripts/reuse-scan.sh:*),Bash(.forge-toolkit/scripts/playbook.sh:*),Bash(.forge-toolkit/scripts/xref.sh:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)

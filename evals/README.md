@@ -9,7 +9,7 @@ real tasks and the token counter you already have.
 
 | Question | Measure | Where it comes from |
 |----------|---------|---------------------|
-| Does it cost fewer tokens? | Tokens per task, by arm | `/cost` (or `/context`) before and after the task; `scripts/ledger-append.sh`, split by phase with `scripts/phase-log.sh`; summed by `scripts/report-metrics.sh` |
+| Does it cost fewer tokens? | Tokens per task, by arm | `scripts/ledger-append.sh` at the end of the task (it measures from the session's transcript), split by phase with `scripts/phase-log.sh`; summed by `scripts/report-metrics.sh` |
 | Does it find more? | Recall on known issues: how many of the planted/known cases the run reported | `review/regressions.md` cases with SHAs filled in |
 | Does it cry wolf? | False-positive rate: reported findings a human rejects | A human triage of each finding: true / false / nit |
 | Does generation miss less? | Untouched-consumer areas and helper re-implementations left unhandled after the task | `scripts/impact.sh <base>` and `scripts/reuse-scan.sh <base>` on the finished diff |
@@ -36,7 +36,7 @@ variance. Alternate the order so the first run does not always get the cold cach
    With access to the original project, also pick three entries in `review/regressions.md`, fill in their
    `base` and `head_before_fix` SHAs once, and review that range. Score recall against the
    known case. Hold some cases out: do not tune the rubric on the ones you score.
-2. **Generation with a known blast radius (2 tasks).** For example: add a case to an enum
+2. **Generation with a known blast radius (2 tasks).** Start with the four invented tasks in `build/` (`cases.md` says how). For example: add a case to an enum
    that other screens switch over; change a function with callers in another feature. The
    answer key is `scripts/impact.sh` plus a human list of the flows that had to change.
 3. **Generation near an existing helper (1 task).** A task where a suitable extension

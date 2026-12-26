@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # tool-log.sh - Claude Code PostToolUse hook: log which files were really read, so that
 # scripts/verdict-check.sh can compare a review's "HIGH read: N/N" with what happened.
-# One line per call in <state>/logs/.review/files-read: time, session, kind (read, search, edit or
-# run), path relative to the checkout ("*" for a diff of the whole range, "-" for none). Counted as
+# One line per call in <state>/logs/.review/files-read: time, session, kind (read, search, edit,
+# run, build, test, or review when review-prep.sh ran), path relative to the checkout ("*" for a diff of the whole range, "-" for none). Counted as
 # read: the Read tool, git-safe.sh or git diff/show of a path, and cat, sed, head, tail or nl of a file.
 # Only paths are written, never contents or commands. Silent, never blocks: every failure exits 0.
 # It also counts the reads and searches a session makes before its first edit. At FORGE_EXPLORE_CAP of
@@ -60,7 +60,14 @@ elif tool == "Bash":
         try: w = shlex.split(part)
         except ValueError: w = part.split()
         if not w: continue
-        cmd = os.path.basename(w[0]); a = w[1:]
+        while w and re.match(r"[A-Za-z_]\w*=", w[0]): w = w[1:]
+        if not w: continue
+        cmd = os.path.basename(w[0]); a = w[1:]; line = " ".join([cmd] + a)
+        if cmd == "review-prep.sh": out.append(("review", "-")); continue
+        if re.match(r"(xcodebuild|xcrun|swift|go|cargo|dotnet|make|npm|pnpm|yarn|bun|npx|gradle|gradlew|mvn|mvnw|bazel|flutter|bundle|fastlane|rake|python3?)\b.*\b(test|tests|test-without-building|unittest|pytest|jest|vitest|check)\b|(pytest|jest|vitest|rspec|phpunit|ctest|tox)\b", line):
+            out.append(("test", "-")); continue
+        if cmd == "xcodebuild" and not re.search(r" -(list|version|showsdks|showBuildSettings|showdestinations)", line) or re.match(r"(swift|go|cargo|dotnet|npm run|pnpm|yarn|bun run|bazel|flutter) (build|compile)\b|(gradle|gradlew|mvn|mvnw)\b.*\b(assemble|build|compile|package)|(make|tsc|swiftc|javac)( |$)", line):
+            out.append(("build", "-")); continue
         if cmd in ("git-safe.sh", "git") and a and a[0] in ("diff", "show"):
             flags = [x for x in a if x.startswith("-") and x != "--"]
             if any(re.match(r"--(stat|shortstat|numstat|name-only|name-status|summary|dirstat|quiet)", x) for x in flags) or "-s" in flags: continue

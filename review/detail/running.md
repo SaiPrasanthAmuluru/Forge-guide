@@ -28,3 +28,6 @@ make exploratory calls; when locating things, return paths and line numbers rath
 contents; don't re-read a file or diff already in context and unchanged; filter large
 command output by keyword or structured summary, never blind `tail`/`head`; don't run a
 linter to confirm a lint-catchable issue.
+
+**Machine-readable findings.** When the request asks for them (a split review does), end with one line, with no `-->` inside:
+`<!-- forge-review-json {"verdict":"...","findings":[{"severity":"HIGH","file":"a/b.ext","line":12,"title":"...","waiver":null}]} -->`

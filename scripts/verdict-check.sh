@@ -16,7 +16,12 @@
 # after it ("HIGH read: 2/2 (a.c, b.c)"), differs from the stamp. Fewer HIGH files read than listed
 # or shown by the files-read log makes the review partial: the header says so, and it
 # cannot pass the change. Every doubt written down with doubt.sh must be settled in the review,
-# and a playbook id it cites must have been loaded.
+# and a playbook id it cites must have been loaded. "Known limit" or "known issue" outside a finding
+# fails: it is a finding until the developer accepts it.
+# The header must carry a Pass label, and only "Pass: independent" passes a change. A pass is of one
+# state of the code: it fails once the branch, pull request or uncommitted files it read have changed.
+# "Built: yes" or "Tests run: yes" fails when the log shows no such command; without them the review
+# is labelled read-only.
 # Markdown findings: "### [SEV] ...", "**[SEV] ...", "- [SEV] ...", "[SEV] path:line - ...", and
 # table rows containing "[SEV]". Any other [SEV] token (outside code fences) cannot be counted
 # safely, so it fails closed. The verdict is the one "Verdict: <value>" line, with a value of
@@ -148,6 +153,7 @@ cnt() { cut -f1 "$TD/use.tsv" | grep -cx "$1" || true; }
 crit="$(cnt CRITICAL)"; high="$(cnt HIGH)"; med="$(cnt MEDIUM)"; low="$(cnt LOW)"; nit="$(cnt NIT)"
 med_open=$((med - waived))
 author=0; grep -Eq '^Reviewed:.*Pass: *author' "$TD/r" && author=1
+labelled=0; grep -Eq '^Reviewed:.*Pass: *(independent|author)' "$TD/r" && labelled=1
 if [ $((crit + high + med_open)) -gt 0 ]; then required="Request changes"; else required="a pass (Approve / Approve with comments / No blocking findings)"; fi
 echo "findings ($src): CRITICAL $crit, HIGH $high, MEDIUM $med (waived $waived), LOW $low, NIT $nit"
 echo "stated:   Verdict: $stated"
@@ -158,6 +164,9 @@ if [ "$approves" = 1 ] && [ $((crit + high + med_open)) -gt 0 ]; then
 fi
 if [ "$approves" = 1 ] && [ "$author" = 1 ]; then
   echo "MISMATCH: an author pass (not independent) never approves."; exit 1
+fi
+if [ "$labelled" = 0 ]; then
+  echo "MISMATCH: the header has no \"Pass: independent\" or \"Pass: author (not independent)\", so nobody can tell who reviewed this."; exit 1
 fi
 # 5. Coverage, from the stamp of the reviewed range rather than from the review's own words.
 # shellcheck source=scripts/_state.sh
@@ -242,6 +251,15 @@ if [ -s "$TD/doubts" ]; then
     printf '%s\n' "$open_d" | while IFS= read -r id; do grep "^$id	" "$TD/doubts" | tr '\t' ' ' | sed 's/^/  /'; done; exit 1
   fi
 fi
+# A limit somebody knows about is a finding, a "To verify" entry or a settled doubt, never a remark.
+awk '/^[ \t]*```/ { fence = !fence; next } fence { next }
+  /^#+ / { sec = (tolower($0) ~ /to verify/) } /^[ \t]*\*\*/ && !/\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ { sec = (tolower($0) ~ /^[ \t]*\*\*to verify/) }
+  /\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ { find = 1 } /^[ \t]*$/ { find = 0 }
+  { l = tolower($0); gsub(/no (other )?known/, "", l) }
+  l ~ /known (limit|limitation|issue)s?([^a-z]|$)/ && !find && !sec && $0 !~ /D-[0-9]+/ { print "  " NR ": " substr($0, 1, 160) }' "$TD/r" > "$TD/limits"
+if [ -s "$TD/limits" ]; then
+  echo "MISMATCH: a known limit is mentioned but is no finding (make it one, with what goes wrong; the developer decides whether to accept it):"; head -n 5 "$TD/limits"; exit 1
+fi
 # 7. A playbook id the review cites must have been loaded (playbook.sh show, or printed by the prep
 # report). Ids after the "|" of the "Playbook: <applied> | <considered>" line were only considered.
 if [ -n "$rdir" ]; then
@@ -250,6 +268,34 @@ if [ -n "$rdir" ]; then
   cat "$(review_root)"/*/playbook 2>/dev/null | sort -u > "$TD/loaded" || true
   miss="$(grep -vxF -f "$TD/loaded" "$TD/cited" | tr '\n' ' ')"
   if [ -n "$miss" ]; then echo "MISMATCH: the review cites playbook entries it never loaded: $miss- read them with scripts/playbook.sh show <ID>, then check the claim."; exit 1; fi
+fi
+# 8. Built and tested: what the header claims against the commands logged since the stamp.
+says() { printf '%s' "$hdr" | grep -Eqi "$1: *(yes|partial)"; }
+b=no; t=no; says Built && b=yes; says 'Tests run' && t=yes
+if [ -n "${logged:-}" ]; then
+  ran="$(awk -F'\t' -v t="${t0:-0}" '$1 >= t && ($3 == "build" || $3 == "test") { print $3 }' "$rl" | sort -u | tr '\n' ' ')"
+  case "$t $ran" in "yes "*test*|no*) ;; *) echo "MISMATCH: the header says tests ran, but the log shows no test command during this review."; exit 1 ;; esac
+  case "$b $ran" in "yes "*build*|"yes "*test*|no*) ;; *) echo "MISMATCH: the header says it was built, but the log shows no build during this review."; exit 1 ;; esac
+fi
+[ "$b$t" = yesyes ] || echo "label: read-only review (Built: $b, Tests run: $t)"
+# 9. Still the code that was reviewed? Only a pass can be out of date in a way that matters.
+if [ "$approves" = 1 ] && [ -n "$stamp" ]; then
+  top="$(git rev-parse --show-toplevel 2>/dev/null)"; rk="$(awk -F'\t' '$1 == "head" { print $2; exit }' "$stamp")"
+  own="$f"; [ "$f" = - ] || own="$(cd "$(dirname "$f")" && pwd -P)/$(basename "$f")"; own="${own#"$(cd "${top:-.}" && pwd -P)"/}"
+  w="$(awk -F'\t' '$1 == "watch" { print $2; exit }' "$stamp")"; pn="$(awk -F'\t' '$1 == "pr" { print $2; exit }' "$stamp")"; now=""; what="$w"
+  if [ -n "$pn" ]; then
+    what="PR $pn"; now="$("$here/scripts/pr-range.sh" "$pn" 2>/dev/null | awk '$1 == "head" { print $2; exit }')"
+    [ -n "$now" ] || echo "note: PR $pn could not be read again, so nothing shows whether it moved since the review."
+  elif [ -n "$w" ]; then now="$w"; fi
+  : > "$TD/moved"
+  if [ -n "$now" ]; then git -C "$top" diff --name-only "$rk" "$now" > "$TD/moved" 2>/dev/null || { [ -n "$pn" ] || echo "$what is gone" > "$TD/moved"; }
+  else what="the working tree"; awk -F'\t' '$1 == "blob"' "$stamp" | while IFS="$(printf '\t')" read -r _ h p; do
+    [ "$(cd "$top" && git hash-object -- "$p" 2>/dev/null || echo gone)" = "$h" ] || printf '%s\n' "$p"; done > "$TD/moved"; fi
+  grep -v '^\.forge/' "$TD/moved" | grep -vxF -e "$own" > "$TD/moved2"   # saving the review itself changes nothing
+  if [ -s "$TD/moved2" ]; then
+    echo "MISMATCH: $what changed after this review ($(grep -c . "$TD/moved2") file(s)), so the pass is of older code. Review the change since ${rk#local-} and write a new verdict:"
+    head -n 8 "$TD/moved2" | sed 's/^/  /'; exit 1
+  fi
 fi
 echo "ok: the verdict is not softer than the findings."
 exit 0

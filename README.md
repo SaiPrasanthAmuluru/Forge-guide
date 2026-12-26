@@ -31,7 +31,8 @@ use a copy or symlink of that one file in the project root.
 2. Open a *fresh* agent session (a fresh context is what makes the review independent) and say:
    > Use `<path>/Forge-guide/review/review-prompt.md` as the rubric. Base `<sha>`, head
    > `<sha>`. Mode: standard. PR description: ...
-3. You get graded findings (CRITICAL to NIT), a mechanical verdict and a list of checks run.
+3. You get severity-graded findings, a mechanical verdict and the checks that ran, always including
+   responsiveness (work that freezes the screen) and design (layers, ownership, failure, growth).
    Post it on the PR yourself, or automate that with your own CI job.
 
 **To review your own changes before committing** (nothing needs to be committed or pushed)
@@ -47,9 +48,9 @@ use a copy or symlink of that one file in the project root.
 
 1. In your project, say:
    > Follow `<path>/Forge-guide/AGENTS.md`. Task: <what you want>.
-2. The agent builds a map of your codebase once (`skills/build-context.md`), writes a short
-   spec, runs the impact and reuse scans, asks its questions in one batch, then codes and
-   checks its own work against the same gate the reviewer uses.
+2. The agent reads the code the task touches, lists every place the change must hold, shows a short plan and
+   waits for your yes, then codes, checks each place again and asks for an independent review.
+   Say "with a spec" for the longer way: a codebase map, a written spec and `verify-spec.sh`.
 
 **Choosing a depth:** set `Mode: strict | standard | fast` in your request. It changes how
 much is searched and re-checked, never the severities or the verdict.
@@ -63,7 +64,7 @@ Paste-ready prompts for any agent are in `adapters/generic/prompts.md`. Tool-spe
 
 ## Principles for the developer's trust
 
-- **Your code, your call.** The agent changes only what the spec names, matches the style and
+- **Your code, your call.** The agent changes only what the task needs, matches the style and
   structure already in the repo, and never commits, pushes or opens a PR unless asked.
 - **Best for today, honest about tomorrow.** Most tasks depend on the current state of the
   code, so the change fits it. If a whole-codebase refactor would be better, the agent says
@@ -144,9 +145,10 @@ bytes per token, so an estimate; lint fails when a path goes over its budget):
 | Path | Tokens | Budget |
 |---|---|---|
 | Every session, and all a lite task needs (`AGENTS.md`) | ~0.7K | 1.0K |
-| Full generation, worst case (workflow, constitution, gate, flow brief, one skill) | ~10.4K | 10.5K |
-| Review (the review prompt) | ~2.4K | 2.5K |
-| Review, every situational file loaded | ~4.6K | 5.0K |
+| Full path (`memory/workflow.md`) | ~1.5K | 1.6K |
+| With a written spec, worst case (workflow, constitution, gate, flow brief, one skill) | ~10.4K | 10.5K |
+| Review (the review prompt) | ~2.7K | 2.9K |
+| Review, every situational file loaded | ~4.9K | 5.4K |
 
 On top of that come the codebase map (up to ~2.5K, once per session), playbook entries (~0.2K each)
 and what the scripts print. The agent's own system prompt and tools are usually far larger than all of
@@ -163,7 +165,8 @@ Forge-guide/
 ├── CLAUDE.md                 # imports AGENTS.md + a few Claude Code notes
 ├── CONTRIBUTING.md           # lint gate and the release checklist (tag first, then bump pins)
 ├── memory/
-│   ├── workflow.md           # full path only: load order, spec gate, map -> flow -> code, review, handoff
+│   ├── workflow.md           # full path (~800 tokens): understand, agree, write, check
+│   ├── workflow-spec.md      # the longer way, on request: load order, spec gate, map -> flow -> code, review, handoff
 │   ├── maintenance.md        # only when changing the toolkit itself
 │   ├── constitution.md       # tiered, dated, non-negotiable-vs-suggested rules
 │   ├── quality-gate.md       # CORE rulebook (~2K tokens): severity, gate, modes, mandatory checks
@@ -182,12 +185,12 @@ Forge-guide/
 │   ├── deny.example.txt     # format of a personal deny list (employer, colleague, module names); the real one stays out of the repo
 │   └── risk-paths.txt        # regexes marking a changed file HIGH risk (edit for your codebase)
 ├── review/
-│   ├── review-prompt.md      # the review rubric (~2K tokens): flow, checks, severities, gate, output
-│   ├── detail/               # one file per situational case (re-review, threads, local, full template), read only when it applies
+│   ├── review-prompt.md      # the review: a short prompt on what to look for, then what the scripts need (~0.7K tokens)
+│   ├── detail/               # one file per situational case (re-review, threads, local, the full rubric), read only when it applies
 │   └── regressions.md        # past review misses as replayable cases; replayed only when the rubric changes
 ├── evals/
 │   ├── README.md             # A/B protocol: tokens per task, recall, false positives (measure, do not estimate)
-│   ├── cases.md              # invented review cases with their answers; make-case.sh builds each as a small repository
+│   ├── cases.md              # invented review cases with their answers; make-case.sh builds each as a small repository (files of the larger ones in hard/; coding tasks with hidden checks in build/)
 │   └── results.md            # results table template
 ├── skills/
 │   ├── new-feature.md        # context-scan → clarify → impact-analysis → build → verify
@@ -217,7 +220,7 @@ Forge-guide/
 │   ├── probes/swift.sh       # optional stack extras; add probes/<stack>.sh for others
 │   ├── pr-gate.sh            # optional hook: stops the agent opening PRs itself (the developer decides)
 │   ├── shortcuts.sh          # lists the "shortcut: ... - redo when ..." markers, all or added since a base
-│   ├── ledger-append.sh      # one-command token-ledger row (per task)
+│   ├── ledger-append.sh      # one-command token-ledger row (per task); tokens measured from the transcript, never typed
 │   ├── phase-log.sh          # tokens, files read and cause per phase (map/flow/scans/generate/review/rework)
 │   ├── finding-log.sh        # one row per finding: who found it, status, which check should have
 │   ├── report-metrics.sh     # reads the ledgers: tokens by type/phase, escapes, precision, playbook hits, sessions
@@ -236,12 +239,13 @@ Forge-guide/
 │   ├── tasks-check.sh        # tasks.md: files, dependencies (no cycles), done-checks; lists what is ready
 │   ├── token-budget.sh       # tokens each load path costs (context/load-profiles.txt); lint fails over budget
 │   ├── pr-watch.sh           # notify when a PR is new or updated, using only git (any host); optional --review
-│   ├── verdict-check.sh      # fails when a verdict is softer than its findings; reads the JSON sidecar, checks waiver ids
+│   ├── verdict-check.sh      # fails when a verdict is softer than its findings; needs a Pass label; refuses a pass once the code moved; labels unbuilt reviews
 │   ├── doubt.sh              # write a review doubt down; verdict-check fails until each is a finding, to verify or dismissed
 │   ├── waive.sh              # waive a MEDIUM finding: logs it and prints the id the review cites
 │   ├── drift-check.sh
 │   ├── verify-spec.sh        # fails until criteria pass; re-runs final-check and verdict-check itself, writes a stamp
 │   ├── final-check.sh        # typos, whitespace, debug leftovers on the lines a change adds (before handoff)
+│   ├── pre-pr.sh             # your own change before the PR: tests that never run, stale documents, missing languages, diff coverage
 │   ├── lint-repo.sh          # publish gate for this repo: spelling, shellcheck, markdown, links, pins, size budget
 │   ├── check-pins.sh         # every release pin names a tag that exists on the remote
 │   ├── git-safe.sh           # read-only git for agent allowlists: refuses options that write files or run commands
@@ -284,7 +288,7 @@ Source and diffs are never sent to a third-party service (hosted embeddings, vec
 databases, remote analyzers) unless the developer approves that service for the project -
 this is a HARD rule in the constitution, because many teams cannot allow it.
 
-## Flow understanding before code
+## Flow understanding before code (spec workflow)
 
 The generation skills used to ask generic questions (consumer, data shape...) and miss
 assumptions about the flow itself. `context/flow-brief.md` makes them map entry points, the
@@ -395,7 +399,9 @@ for another tool by wiring only: where it reads instructions (point it at `AGENT
 starts a separate reviewer context, how it limits tools. Before a PR, record the review in the
 "Independent pass" line of the spec's `verification.md`.
 
-## Flow
+## Flow with a written spec
+
+The default flow is `memory/workflow.md`. This is the longer one, `memory/workflow-spec.md`, used when you ask for a spec.
 
 1. Copy `specs/template/` to `specs/00X-feature-name/`, or draft it from a source via
    `skills/spec-builder.md`.

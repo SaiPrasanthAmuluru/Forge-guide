@@ -74,7 +74,7 @@ if [ "$isolate" = 1 ]; then
   "$here/scripts/scrub-agent-config.sh" --yes ${keep:+--keep "$keep"} . >&2
 fi
 # The agent reads untrusted PR content, so it runs without the host tokens used to post below.
-env -u GH_TOKEN -u GITHUB_TOKEN -u SYSTEM_ACCESSTOKEN -u GITLAB_TOKEN -u BITBUCKET_TOKEN \
+env -u GH_TOKEN -u GITHUB_TOKEN -u SYSTEM_ACCESSTOKEN -u GITLAB_TOKEN -u BITBUCKET_TOKEN FORGE_STOP_GATE=off \
   sh -c "$FORGE_AGENT_CMD" < "$tmp/request.md" > "$tmp/review.md" || { echo "agent command failed" >&2; exit 1; }
 tr -d '\000-\010\013\014\016-\037' < "$tmp/review.md" > "$tmp/clean.md"
 awk 'NF{print; exit}' "$tmp/clean.md" | grep -q '^Reviewed: ' || { echo "agent output does not start with a 'Reviewed:' header line; not posting. Output was:" >&2; head -c 2000 "$tmp/clean.md" >&2; exit 1; }

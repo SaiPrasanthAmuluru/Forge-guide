@@ -8,9 +8,10 @@ the Forge-guide workflow in `$FORGE_HOME/AGENTS.md` (the toolkit folder; ask the
 its path if `FORGE_HOME` is not set). Plain questions and chat do not need it.
 
 - `AGENTS.md` holds the four rules and picks the path: lite (small, low-risk: edit, then
-  `scripts/final-check.sh --local`) or full (`memory/workflow.md`: spec gate, map -> flow ->
-  questions -> code). Never read a playbook whole: `scripts/playbook.sh suggest "<task>"`.
+  `scripts/final-check.sh --local`) or full (`memory/workflow.md`: understand, agree on a
+  short plan, write, check). Never read a playbook whole: `scripts/playbook.sh suggest "<task>"`.
 - After code: `scripts/final-check.sh --local` until clean, then an independent review in a fresh
   chat (`review/review-prompt.md`), checked with `scripts/verdict-check.sh`.
 - Reviews read diffs only through `scripts/git-safe.sh` and never edit anything.
-- Never commit, push or open a pull request unless the developer asked for that exact action.
+- Never commit, push, switch branch, stash, reset or open a pull request unless the developer asked for
+  that exact action.

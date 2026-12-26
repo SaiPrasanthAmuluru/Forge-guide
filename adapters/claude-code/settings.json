@@ -19,6 +19,14 @@
       "Bash(<TOOLKIT>/scripts/doubt.sh:*)",
       "Bash(<TOOLKIT>/scripts/pr-threads.sh:*)"
     ],
+    "deny": [
+      "Bash(git checkout:*)",
+      "Bash(git switch:*)",
+      "Bash(git stash:*)",
+      "Bash(git reset:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)"
+    ],
     "additionalDirectories": [
       "<TOOLKIT>"
     ]

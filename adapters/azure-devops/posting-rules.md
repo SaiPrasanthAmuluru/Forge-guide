@@ -18,7 +18,7 @@ Steps without a model then:
 3. Run `scripts/review-post-ado.sh <review.md> <pr> <head-sha>` (`--dry-run` first to see the plan).
    It reads the PR, and stops with exit 3 if the PR's head is no longer `<head-sha>`. It builds the
    whole plan and validates it before posting anything:
-   - each `### [SEVERITY] Category - path:line` or one-line `[SEVERITY] path:line - ...` finding
+   - each `### [SEVERITY] Category - path:line` or `[SEVERITY] path:line - ...` (up to the next blank line) finding
      on a changed line becomes one thread on
      that file and right-side line of the latest iteration;
    - findings end at the `<!-- forge:end-findings -->` line; text after it is never a thread;

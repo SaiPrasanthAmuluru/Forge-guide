@@ -2,16 +2,30 @@
 # make-case.sh - build a small repository with one planted review case, so a change to the rubric can
 # be replayed without access to any real project. The cases are invented; answers are in cases.md,
 # which the reviewer must not see.
-# Usage: evals/make-case.sh <S-01|S-02|S-03|S-04|S-05> <new folder>
+# Usage: evals/make-case.sh <S-01..S-05 | H-01..H-06> <new folder>
 # Then, in a fresh session inside that folder: review main..change, and score it against cases.md.
 # Bash 3.2 / BSD safe. Writes only the new folder.
 set -eu
 [ "$#" -eq 2 ] || { sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 id="$1"; d="$2"
-case "$id" in S-01|S-02|S-03|S-04|S-05) ;; *) echo "unknown case $id" >&2; exit 2 ;; esac
+case "$id" in S-01|S-02|S-03|S-04|S-05|H-01|H-02|H-03|H-04|H-05|H-06) ;; *) echo "unknown case $id" >&2; exit 2 ;; esac
 [ ! -e "$d" ] || { echo "$d exists" >&2; exit 2; }
-mkdir -p "$d/shop" "$d/tests"; cd "$d"
+hard="$(cd "$(dirname "$0")" && pwd)/hard/$id"
+mkdir -p "$d"; cd "$d"
 git init -q -b main .; git config user.email eval@example.test; git config user.name eval; git config commit.gpgsign false
+case "$id" in H-*)   # larger cases with several mistakes each: the files are in evals/hard/<id>
+  case "$id" in
+    H-01) msg="Add weight prices, cancelling and an accounting export" ;;
+    H-02) msg="Move date and retry code out of the client, no change in behaviour" ;;
+    H-03) msg="Add moves, weekly bookings, a waiting list, payments, search and exports" ;;
+    H-04) msg="Show note bodies, search, a banner and a retry button" ;;
+    H-06) msg="Add tools, messages, work days, harvests, photos, a year view, diary export and plot search" ;;
+    H-05) msg="Import cookbooks, star and rate recipes, count search matches, send again when offline" ;;
+  esac
+  cp -R "$hard/base/." .; git add .; git commit -qm "First version"; git checkout -q -b change
+  cp -R "$hard/change/." .; if [ -f "$hard/deleted" ]; then while read -r f; do rm "$f"; done < "$hard/deleted"; fi; git add -A .; git commit -qm "$msg"; echo "$d: review main..change"; exit 0 ;;
+esac
+mkdir shop tests
 cat > shop/orders.py <<'P'
 OPEN, PAID, SHIPPED = "open", "paid", "shipped"
 

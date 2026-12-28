@@ -67,10 +67,11 @@ budget() { # file max
   [ "$sz" -le "$2" ] && printf '  ok   %-30s %6d / %d\n' "$1" "$sz" "$2" || { printf '  OVER %-30s %6d / %d\n' "$1" "$sz" "$2"; fail "$1 grew past its budget; trim before adding"; }
 }
 budget AGENTS.md 3500
-budget memory/workflow.md 9500
+budget memory/workflow.md 3300
+budget memory/workflow-spec.md 9500
 budget memory/constitution.md 4500
 budget memory/quality-gate.md 11500
-budget review/review-prompt.md 9800
+budget review/review-prompt.md 3000
 echo "-- token budget per load path (context/load-profiles.txt)"
 scripts/token-budget.sh --check | sed 's/^/  /' || fail "a load path is over its token budget"
 deny="${FORGE_DENY_FILE:-$HOME/.forge/deny.txt}"

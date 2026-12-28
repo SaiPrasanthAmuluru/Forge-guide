@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # report-metrics.sh - turn the three ledgers into the numbers the session report needs.
-# Usage: report-metrics.sh [--share] [--since] [YYYY-MM-DD[ HH:MM]]   (also YYYY-MM-DDTHH:MM)
+# Usage: report-metrics.sh [--share] [--check] [--since] [YYYY-MM-DD[ HH:MM]]   (also YYYY-MM-DDTHH:MM)
 # --share: safe to send to others. Counts, severities, modes and tokens only: no project or task
 #   names, notes, causes, playbook ids or file names; a type, mode or severity outside the known
 #   words is counted as "other".
 # Ledger rows carry "YYYY-MM-DD HH:MM" (older rows only the date, read as 00:00), so --since can
 # start at a time of day, e.g. the start of this session.
 # Reads <state>/logs/{token-ledger,phase-ledger,findings-ledger}.md. Read-only; prints Markdown.
+# --check: exit 3 when the task rows and the phase rows differ by more than 5%. Log what is missing as a
+#   row of its own (type "other": failed attempts, guide edits), so the gap has a name.
 # Rows with unknown tokens are counted but excluded from sums; nothing is invented.
 set -eu
 # shellcheck source=scripts/_state.sh disable=SC2154
 . "$(dirname "$0")/_state.sh"
+check=0; for a in "$@"; do shift; if [ "$a" = --check ]; then check=1; else set -- "$@" "$a"; fi; done
 share=0; [ "${1:-}" = "--share" ] && { share=1; shift; }
 [ "${1:-}" = "--since" ] && shift
 [ "${2:-}" = "--share" ] && share=1
@@ -63,6 +66,8 @@ END{
  else { print "| Type | Tasks | Tokens (sum) | Per task |"; print "|---|---|---|---|"
   for(k in tcount) printf "| %s | %d | %d | %d |\n", k, tcount[k], tsum[k], (tcount[k]>0? tsum[k]/tcount[k]:0)
   printf "\n%d task rows, %d with no token figure (excluded from sums). Clarification rounds: %d. Full-file regenerations: %d.\n", nt, unk, cl, rg
+  if(tk_n>0) printf "Reconciliation: %d task rows with a figure sum to %d; average %d per row (that sum / those rows).\n", tk_n, tall, tall/tk_n
+  if(tk_n>0 && pall>0){ gap=tall-pall; if(gap<0) gap=-gap; big=(tall>pall?tall:pall); printf "Phase rows sum to %d; difference %d (%.1f%%)%s\n", pall, gap, 100*gap/big, (100*gap/big>5 ? ": MISMATCH, some work is in one ledger and not in the other." : ".") }
   printf "Sample: %d measured tasks.%s\n", tk_n, (tk_n<10 ? " Under 10, so treat any trend as noise." : "")
   if(oa+oe+orj>0 && oa+oe+orj<10) printf "\n**Developer outcome** (rows noted `outcome: accepted|edited|rejected`): accepted %d, edited %d, rejected %d. Too few rows (%d, needs 10) for a rate.\n", oa, oe, orj, oa+oe+orj
   else if(oa+oe+orj>0) printf "\n**Developer outcome** (rows noted `outcome: accepted|edited|rejected`): accepted %d, edited %d, rejected %d = %s accepted as is. Rejections and heavy edits are the adoption signal: read their notes first.\n", oa, oe, orj, pct(oa, oa+oe+orj)
@@ -107,6 +112,10 @@ END{
  }
 }' "$t" "$p" "$fl"
 }
+if [ "$check" = 1 ]; then
+  out="$(full_report)"; printf '%s\n' "$out" | grep -E '^(Reconciliation|Phase rows)' || echo "nothing to compare: no measured rows in both ledgers"
+  case "$out" in *": MISMATCH,"*) exit 3 ;; esac; exit 0
+fi
 if [ "$share" = 1 ]; then
   awk -F'|' -v since="$since" -v T="$t" -v P="$p" -v F="$fl" '
 function trim(s){gsub(/^[ \t]+|[ \t]+$/,"",s);return s}

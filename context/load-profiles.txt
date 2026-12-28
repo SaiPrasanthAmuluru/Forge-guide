@@ -4,6 +4,8 @@
 router	350	context/router.md
 every-session	1000	AGENTS.md
 lite	1000	AGENTS.md
-full-generation	10500	AGENTS.md memory/workflow.md memory/constitution.md memory/quality-gate.md context/flow-brief.md skills/new-feature.md
-review	2500	review/review-prompt.md
-review-worst-case	5000	review/review-prompt.md review/detail/re-review.md review/detail/existing-comments.md review/detail/finding-template.md review/detail/questions-design.md
+full-generation	1600	AGENTS.md memory/workflow.md
+spec-generation	10500	AGENTS.md memory/workflow-spec.md memory/constitution.md memory/quality-gate.md context/flow-brief.md skills/new-feature.md
+review	750	review/review-prompt.md
+review-worst-case	2600	review/review-prompt.md review/detail/re-review.md review/detail/existing-comments.md review/detail/running.md
+review-full	5500	review/detail/full-rubric.md review/detail/re-review.md review/detail/existing-comments.md review/detail/finding-template.md review/detail/questions-design.md

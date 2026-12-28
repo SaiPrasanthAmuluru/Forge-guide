@@ -120,7 +120,7 @@ if target:
 text = open(rev, encoding="utf-8").read().splitlines()
 SEV = r"(CRITICAL|HIGH|MEDIUM|LOW|NIT)"
 LOC = re.compile(r"[A-Za-z0-9_./+@-]+:[0-9]+")
-finds = []; cur = None; ended = False
+finds = []; cur = None; ended = False; fence = False
 def close(i):
     global cur
     if cur is not None and cur.get("last") is None:
@@ -131,6 +131,13 @@ for i, l in enumerate(text):
         continue
     if l.startswith("<!-- forge:end-findings -->"):
         close(i); ended = True; continue
+    if cur is not None and cur["kind"] == "o":  # the lines under an entry, up to a blank line outside a code block
+        if re.match(r"^\s*```", l):
+            fence = not fence; continue
+        if fence:
+            continue
+        if not l.strip():
+            close(i); continue
     if re.match(r"^##? ", l) or re.match(r"^[*_]*Verdict[*_]*:", l) or l.startswith("<!-- forge-review-json"):
         close(i); continue
     m = re.match(r"^### \[" + SEV + r"\] (.*)$", l)
@@ -144,7 +151,8 @@ for i, l in enumerate(text):
         close(i); lm = LOC.search(l)
         if lm:
             t = re.sub(r" ->.*$", "", re.sub(r"^\[[A-Z]+\] [^ ]* - ", "", l))
-            finds.append({"sev": m.group(1), "loc": lm.group(0), "title": t, "first": i, "last": i, "kind": "o"})
+            cur = {"sev": m.group(1), "loc": lm.group(0), "title": t, "first": i, "last": None, "kind": "o"}; fence = False
+            finds.append(cur)
 close(len(text))
 
 plan = {"pr": int(pr), "head": sha, "iteration": last, "threads": [], "unanchored": [], "summary": None}
@@ -162,7 +170,7 @@ for fd in finds:
     if fd["kind"] == "h":
         body = "**%s** - %s\n%s" % (fd["sev"], fd["title"], "\n".join(text[fd["first"] + 1: fd["last"] + 1]).strip())
     else:
-        body = "**%s**\n%s" % (fd["sev"], re.sub(r"^\[[A-Z]+\] [^ ]* - ", "", text[fd["first"]]))
+        body = "**%s**\n%s" % (fd["sev"], re.sub(r"^\[[A-Z]+\] [^ ]* - ", "", "\n".join(text[fd["first"]: fd["last"] + 1])))
     fid = hashlib.sha1(("%s\n%d\n%s" % (real, ln, fd["title"].lower())).encode()).hexdigest()[:16]
     body += "\n\n<!-- forge-review:finding id=%s -->" % fid
     plan["threads"].append({"id": fid, "path": real, "line": ln, "sev": fd["sev"], "content": body,

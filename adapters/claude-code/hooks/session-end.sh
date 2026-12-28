@@ -144,7 +144,7 @@ def files_read(names, cap=400):
     return " ".join(out) or "-"
 r = s["reads"]
 path = ("review" if rev or "review/review-prompt.md" in r else
-        "full" if "memory/workflow.md" in r else
+        "full" if "memory/workflow.md" in r or "memory/workflow-spec.md" in r else
         "lite" if "final-check.sh" in s["scripts"] else "none")
 u = s["u"]; total = sum(u.values()) + sub_tok
 revs = "%d / %.1f min / %dk tok / %d calls" % (len(rev), sum(x[0] for x in rev) / len(rev), sum(x[1] for x in rev) / len(rev) / 1000, sum(x[2] for x in rev) / len(rev)) if rev else "0"

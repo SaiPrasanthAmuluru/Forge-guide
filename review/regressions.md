@@ -63,8 +63,25 @@ fix or scope was incomplete; **gate** = stopped by CI, not by the review.
 | R-29 | A filter matched one row type only; a second type opened the same record | missed | rule not checked per row type | IOS-047 | unknown | unknown |
 | R-30 | Saved values seeded into an edit form were not cleared when the inputs they depend on changed | missed | seeded-state invalidation not checked | IOS-045 | unknown | unknown |
 | R-31 | A decimal typed into a numeric field was saved as a whole number (partial input wiped) | missed | no keystroke-sequence test | IOS-044 | unknown | unknown |
+| R-32 | Work on the main thread froze the screen | missed | no check asked which thread the work runs on | review-prompt "freezes", IOS-080 | unknown | unknown |
+| R-33 | Architecture-level changes went by without a remark | missed | the rubric sent structure to observations; the short prompt had no such check | review-prompt "the project's own rules" | unknown | unknown |
+| R-34 | System design problems went by without a remark | missed | same as R-33 | review-prompt "the project's own rules" | unknown | unknown |
+| R-35 | Removing a stored security setting while signed out turned the protection off | missed | known, but written as a "known limit" and not as a finding | `verdict-check.sh` (known limit outside a finding), IOS-087 | unknown | unknown |
+| R-36 | Tests for a security rule sat in a target CI never runs | missed | known, but written as a note | `pre-pr.sh` new tests, review-prep "NEW TESTS TO CHECK" | unknown | unknown |
+| R-37 | The headers of a request described a newer reading than its body | missed | only the body was checked | IOS-081, workflow step 1 "all parts of a request" | unknown | unknown |
+| R-38 | A count stayed old after a delete, on two delete paths | missed | no review before the PR | IOS-081, workflow step 1 "every way to delete" | unknown | unknown |
+| R-39 | Users without the feature got a changed request, though the PR said nothing changed for them | missed | only the path with the feature was checked | IOS-081, workflow step 1 "users without the feature" | unknown | unknown |
+| R-40 | One null in a list dropped the whole value | missed | no test with a null inside the list | IOS-082 | unknown | unknown |
+| R-41 | A fix made after the review copied a component and stopped paging after the first page | partial | the fix got a lighter review than the change | `verdict-check.sh` (branch moved since the review), IOS-086 | unknown | unknown |
+| R-42 | Documents and three languages were left behind by a change | missed | documents not searched; the languages were seen but not reported | `pre-pr.sh` documents and languages | unknown | unknown |
+| R-43 | An existing test without assertions made untested lines look covered | gate | coverage not looked at before the PR | `pre-pr.sh --coverage` (only when it is given a coverage file) | unknown | unknown |
+| R-44 | Two apps fixed the same bug but send different ids | missed | the advice for one was never compared with the other | IOS-085 | unknown | unknown |
 
 ## Replay log
 
 | Date | Rubric change | Cases replayed | Caught before | Caught after | Note |
 |------|---------------|----------------|---------------|--------------|------|
+| 2026-12-25 | Full rubric back as the default, Responsiveness check, Design pass, IOS-080 | R-32, R-33, R-34 | not replayable | not replayable | no commits yet; the invented H-05 was found by every version |
+| 2026-12-26 | Short prompt as the default, with a line on the project's own rules; full rubric on request | R-32, R-33, R-34 | not replayable | not replayable | no commits yet; on H-05 and H-06 both freezes and both architecture problems found in every run |
+| 2026-12-26 | Coding path: every delete path, whole request, what CI checks, fixes reviewed, known limits are findings | R-35 to R-39, R-41 to R-43 | not replayable | not replayable | no commits; not tested yet |
+| 2026-12-26 | Gates and playbook: pass label, moved branch, known limits, `pre-pr.sh`, IOS-081 to IOS-087 | R-35 to R-44 | none by a script | see note | read through, not run on the real changes. A script now stops R-36 and R-42, R-35 when the limit is written down, R-41 when the fix comes after the verdict, R-43 when a coverage file is given. R-37 to R-40 and R-44 rest on somebody applying the playbook entry |

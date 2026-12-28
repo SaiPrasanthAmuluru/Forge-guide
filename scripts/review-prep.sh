@@ -43,7 +43,7 @@ BUDGET="${FORGE_READ_BUDGET:-1500}"
 # FORGE_IMPACT=1 turns it on; impact.sh --symbols <names> stays available for a declaration you changed.
 IMPACT="${FORGE_IMPACT:-0}"
 
-mode=range; label=""; base=""; head=""
+mode=range; label=""; base=""; head=""; prn=""
 case "$1" in
   --local) mode=local; label="uncommitted changes" ;;
   --unpushed)
@@ -79,7 +79,9 @@ case "$1" in
         fi
       fi
     fi
-    "$here/pr-range.sh" "$@" > "$TD/range.txt" 2>&1 || { cat "$TD/range.txt" >&2; exit 1; }
+    # no access to the PR: say so and stop here, before any scan or playbook text is printed
+    "$here/pr-range.sh" "$@" > "$TD/range.txt" 2>&1 || { rc=$?; cat "$TD/range.txt" >&2; [ "$rc" = 4 ] && exit 4; exit 1; }
+    grep '^warning: could not fetch' "$TD/range.txt"
     base="$(awk '$1=="base"{print $2; exit}' "$TD/range.txt")"; head="$(awk '$1=="head"{print $2; exit}' "$TD/range.txt")"
     [ -n "$base" ] && [ -n "$head" ] || { cat "$TD/range.txt" >&2; echo "could not read base and head from pr-range.sh" >&2; exit 1; }
     label="$(awk 'NR==1' "$TD/range.txt" | sed 's/^== //; s/ ==$//')" ;;
@@ -117,7 +119,9 @@ for pb in "$here"/../playbooks/*.md; do
 done
 
 echo "== review-prep: $label =="
-[ "$mode" = local ] || echo "base $base   head $head   header: Reviewed: $(git rev-parse --short=12 "$base")..$(git rev-parse --short=12 "$head") | Pass: ... | Mode: ... | Coverage: ..."
+[ "$mode" = local ] || echo "base $base   head $head   header: Reviewed: $(git rev-parse --short=12 "$base")..$(git rev-parse --short=12 "$head") | Pass: ... | Mode: ... | Coverage: ... | Built: no | Tests run: no"
+[ "$mode" = local ] && echo "header: Reviewed: local changes on $(git rev-parse --abbrev-ref HEAD) @ $(git rev-parse --short=12 HEAD) (uncommitted) | Pass: ... | Mode: ... | Coverage: ... | Built: no | Tests run: no"
+echo "(Built and Tests run: write yes only for what you ran on this change yourself.)"
 echo
 echo "-- TRIAGE (diff-scope) --"; cat "$TD/triage.out"
 echo; echo "-- IMPACT --"; if [ "$IMPACT" = 1 ]; then cat "$TD/impact.out"; else echo "off (FORGE_IMPACT=1 to run). For a declaration the change removes or renames, run impact.sh --symbols <names>."; fi
@@ -164,6 +168,14 @@ if [ -s "$TD/rules.txt" ]; then
   head -n 5 "$TD/rules.txt" | while IFS= read -r rf; do echo "$rf:"; git show "$rules_rev:$rf" 2>/dev/null | head -n 60 | head -c 4000 | sed 's/^/  /'; echo; done
   [ "$(wc -l < "$TD/rules.txt")" -le 5 ] || { echo "more, not printed:"; tail -n +6 "$TD/rules.txt" | sed 's/^/  /'; }
 fi
+# HIGH and MEDIUM findings of earlier saved reviews on the files this change touches
+for rv in "$state"/specs/*/review.md "$state"/resume/*.review.md; do
+  [ -f "$rv" ] || continue
+  grep -E '\[(CRITICAL|HIGH|MEDIUM)\]' "$rv" | grep -vi 'waiver: *W-' | grep -F -f "$TD/files.txt" | cut -c1-200 | sed "s#^#$(basename "$(dirname "$rv")")/$(basename "$rv"): #"
+done | head -n 8 > "$TD/earlier.txt"
+if [ -s "$TD/files.txt" ] && [ -s "$TD/earlier.txt" ]; then
+  echo; echo "-- EARLIER FINDINGS ON THESE FILES (from saved reviews; say for each whether it is fixed) --"; cat "$TD/earlier.txt"
+fi
 echo; echo "-- TIMINGS (seconds; scans ran at the same time, total $(( $(now) - start ))) --"
 for n in triage impact reuse; do printf '%s %s  ' "$n" "$(cat "$TD/$n.sec" 2>/dev/null || echo ?)"; done; echo
 echo
@@ -197,4 +209,7 @@ if [ "$withdiff" = 1 ]; then
 else
   echo "Next: read the diff of the READ files in the TRIAGE order (batches of several files per git diff call, not whole files), then confirm candidates from IMPACT and REUSE. Name what is under NOT REACHED in the review. Do not re-run these scripts."
 fi
-write_stamp "$hk" "$bk" "$TD/high.txt" "$TD/files.txt" "$TD/shown.txt" || echo "review-prep: could not write the review stamp; verdict-check will not accept a pass" >&2
+if [ "$mode" = local ]; then ( cd "$top" && review_blobs "$TD/files.txt" )
+elif [ -n "$prn" ]; then printf 'pr\t%s\n' "$prn"
+else case "$1" in *..*|--unpushed) review_watch "$head" ;; *) review_watch "$1" ;; esac; fi > "$TD/more.txt"
+write_stamp "$hk" "$bk" "$TD/high.txt" "$TD/files.txt" "$TD/shown.txt" "$TD/more.txt" || echo "review-prep: could not write the review stamp; verdict-check will not accept a pass" >&2

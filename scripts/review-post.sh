@@ -7,7 +7,8 @@
 # Usage: review-post.sh <review.md> <owner/repo> <pr-number> <head-sha> [--dry-run]
 #   --dry-run prints what would be posted and posts nothing.
 # Findings are read from `### [SEV] Category - path:line` headings and from one-line
-# `[SEV] path:line - ...` entries. A path matches a changed file by exact name or by ending.
+# `[SEV] path:line - ...` entries; the lines under an entry, such as `Fix:`, belong to it up to the
+# next blank line outside a code block. A path matches a changed file by exact name or by ending.
 # A range like path:114-135 is anchored at its first line. Findings end at the
 # `<!-- forge:end-findings -->` line, else at the next `#`/`##` heading or the Verdict line, so
 # the summary never becomes an inline comment.
@@ -20,7 +21,7 @@
 # Exit: 0 posted, 1 a call failed (stops at the first failure, before the summary), 2 usage,
 # 3 head moved. Bash 3.2 / BSD safe.
 set -u
-[ "$#" -ge 4 ] || { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ "$#" -ge 4 ] || { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 rev="$1"; repo="$2"; pr="$3"; sha="$4"; dry=0; [ "${5:-}" = "--dry-run" ] && dry=1
 [ -f "$rev" ] || { echo "no such review file: $rev" >&2; exit 2; }
 command -v gh >/dev/null 2>&1 || { echo "gh is not installed" >&2; exit 1; }
@@ -46,23 +47,26 @@ awk '
 
 # 2. Split the review into findings: n.meta (sev, path, line, first, last) and the line ranges.
 awk -v out="$TD" '
-  function flush(  ) { if (n>0 && !closed) { print first "\t" (NR-1) > (out "/range." n); closed=1 } }
+  function flush(  ) { if (n>0 && !closed) { print first "\t" (atend ? NR : NR-1) > (out "/range." n); closed=1 } }
   function loc(s,   m) { if (match(s, /[A-Za-z0-9_.\/+@-]+:[0-9]+/)) { m=substr(s,RSTART,RLENGTH); i=index(m,":"); path=substr(m,1,i-1); line=substr(m,i+1); return 1 } return 0 }
   /^<!-- forge:end-findings -->/ { flush(); ended=1; next }
   ended { next }
+  one && !closed && /^[ \t]*```/ { fence=!fence; next }
+  one && !closed && fence { next }
+  one && !closed && /^[ \t]*$/ { flush(); next }
   /^##? / || /^[*_]*Verdict[*_]*:/ || /^<!-- forge-review-json/ { flush(); next }
   /^### \[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\]/ {
     flush(); sev=$2; gsub(/[\[\]]/,"",sev); rest=$0; sub(/^### \[[A-Z]+\] [^-]*- /,"",rest)
     if (!loc(rest)) { loc($0) }
-    n++; closed=0; first=NR
+    n++; closed=0; one=0; first=NR
     t=$0; sub(/^### \[[A-Z]+\] /,"",t); sub(/ - [^ ]*:[0-9].*$/,"",t)
     print sev "\t" path "\t" line "\th\t" t > (out "/meta." n); next }
   /^\[(CRITICAL|HIGH|MEDIUM|LOW|NIT)\] / {
     flush(); sev=$1; gsub(/[\[\]]/,"",sev)
     t=$0; sub(/^\[[A-Z]+\] [^ ]* - /,"",t); sub(/ ->.*$/,"",t)
-    if (loc($0)) { n++; print sev "\t" path "\t" line "\to\t" t > (out "/meta." n); print NR "\t" NR > (out "/range." n); closed=1 }
+    if (loc($0)) { n++; print sev "\t" path "\t" line "\to\t" t > (out "/meta." n); closed=0; one=1; fence=0; first=NR }
     next }
-  END { flush(); print n > (out "/count") }
+  END { atend=1; flush(); print n > (out "/count") }
 ' "$rev"
 total="$(cat "$TD/count" 2>/dev/null || echo 0)"
 
@@ -80,7 +84,7 @@ while [ "$i" -le "$total" ]; do
   real="$(awk -v p="$p" '$0==p{print; exit}' "$TD/files.txt")"
   [ -n "$real" ] || real="$(awk -v p="$p" 'length($0)>length(p) && substr($0,length($0)-length(p)) == "/" p {print}' "$TD/files.txt" | awk 'END{ if (NR==1) print last } {last=$0}')"
   if [ -n "$real" ] && grep -qxF "$real	$ln" "$TD/lines.txt"; then
-    if [ "$kind" = h ]; then sed -n "$((first+1)),${last}p" "$rev" > "$TD/body.$i"; else sed -n "${first}p" "$rev" | sed 's/^\[[A-Z]*\] [^ ]* - //' > "$TD/body.$i"; fi
+    if [ "$kind" = h ]; then sed -n "$((first+1)),${last}p" "$rev" > "$TD/body.$i"; else sed -n "${first},${last}p" "$rev" | sed '1s/^\[[A-Z]*\] [^ ]* - //' > "$TD/body.$i"; fi
     fid="$(printf '%s\n%s\n%s' "$real" "$ln" "$(printf '%s' "$title" | tr 'A-Z' 'a-z')" | git hash-object --stdin 2>/dev/null | cut -c1-16)"
     [ -n "$fid" ] || fid="$(printf '%s\n%s\n%s' "$real" "$ln" "$title" | cksum | cut -d' ' -f1)"
     { printf '**%s**' "$sev"; [ "$kind" = h ] && sed -n "${first}p" "$rev" | sed 's/^### \[[A-Z]*\] //; s/ - .*//; s/^/ - /'; printf '\n'; cat "$TD/body.$i"

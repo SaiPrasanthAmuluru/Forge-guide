@@ -9,6 +9,7 @@
 #   CLAUDE.md              the compatibility shim for tools that look for that file name
 #   playbooks/<stack>.md   per-stack lessons (ios-swift.md ships as the worked example)
 #   scripts/probes/        per-stack probe extras
+#   evals/hard/            sample projects for review tests, one of them per stack (stack words only)
 #   review/regressions.md  real past cases
 #   scripts/impact.sh, scripts/reuse-scan.sh, scripts/map-probe.sh, scripts/diff-scope.sh
 #                          language heuristics (stack words allowed, agent names are not)
@@ -31,7 +32,7 @@ while IFS= read -r f; do
   esac
   case "$f" in *.png|*.jpg|*.zip) continue ;; esac
   stack_ok=0
-  case "$f" in scripts/impact.sh|scripts/reuse-scan.sh|scripts/map-probe.sh|scripts/diff-scope.sh|context/risk-paths.txt|README.md) stack_ok=1 ;; esac
+  case "$f" in scripts/impact.sh|scripts/reuse-scan.sh|scripts/map-probe.sh|scripts/diff-scope.sh|context/risk-paths.txt|README.md|evals/hard/*) stack_ok=1 ;; esac
   # agent names
   hits="$(grep -nIiE "$AGENT" "$f" | grep -v 'forge-allow' | grep -v 'CLAUDE\.md' | grep -v 'adapters/' | grep -v 'claude-code/' || true)"
   if [ -n "$hits" ]; then fail=1; echo "AGENT NAME in $f:"; printf '%s\n' "$hits" | cut -c1-140 | sed 's/^/   /'; fi

@@ -69,7 +69,7 @@ not silently accepting as normal.
 
 ## Token/cost trend
 
-| Task type | Tasks | Tokens (total, ~) | Per task (~) | Mode(s) |
+| Task type | Tasks | Tokens (total) | Per task | Mode(s) |
 |-----------|-------|-------------------|--------------|---------|
 | gen / fix / review / merge / report | <n> | <from logs/token-ledger.md> | <total / n> | <modes used> |
 
@@ -78,9 +78,11 @@ not silently accepting as normal.
   chained session, a rule/playbook file read whole instead of `scripts/playbook.sh`, an
   unchanged diff or file re-read, a Mode change (`standard` → `strict`), a stale
   `context/base-snapshot.md` forcing a wide re-scan.
-- If the ledger has no token figures for work this report covers, say so and give a rough
-  estimate marked `~` - don't write "not tracked" and move on; that is how the trend
-  stayed invisible.
+- Use measured figures only: the ledger rows and `logs/session-ledger.md`. Work without one is listed as
+  "not measured", never estimated.
+- Run `scripts/report-metrics.sh --check` and copy its lines: how many rows, their sum, the average and what it
+  was divided by. When it says MISMATCH, log what is missing as a row of its own (type `other`: failed
+  attempts, guide edits) before writing the report. Every other average states its sum and its row count.
 - Total clarification rounds this session: <n>
 - Full-file regenerations: <n> (flag any - this is what the workflow exists to avoid)
 - Any task where investigation required re-reading the same large file multiple times
@@ -220,15 +222,16 @@ below; a session with no spec is not exempt from that.
   commits, links, product or people names. Details stay in the ledgers. Run
   `scripts/report-lint.sh <report.md>` and reword until it passes. A drafted playbook entry with
   code in it goes in a separate file, not in the report.
+- **One session per pull request.** Edits to the toolkit or its guides get a session of their own, never one
+  that is reviewing: say so under Friction when it happened.
 - **This is a summary, not a re-review.** Don't re-analyze code while writing the report -
   pull conclusions already reached during the session.
 - **Backfill the logs, don't just summarize around them.** If `logs/token-ledger.md`,
   `logs/test-runs.md`, or `session-state.md` are still blank/template for work this report
-  covers - meaning the per-task logging instructions in `memory/workflow.md` weren't
+  covers - meaning the per-task logging instructions in `memory/workflow-spec.md` weren't
   followed live - write real entries into those files now (`ledger-append.sh`, `phase-log.sh`, `finding-log.sh`) from what's known this session,
-  don't just let the report itself be the only record. Rough estimates are explicitly fine
-  per the ledger's own rule; an approximate real entry beats a perfectly-accurate one that
-  never gets written. Note in Friction/design feedback that the live logging didn't happen
+  don't just let the report itself be the only record. The scripts measure
+  the tokens; never type a number for work that was not logged at the time. Note in Friction/design feedback that the live logging didn't happen
   and had to be backfilled - that's a real signal worth tracking across sessions, not a
   detail to smooth over.
 - **The verdict/severity numbers must match what was actually produced this session** -

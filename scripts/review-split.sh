@@ -32,7 +32,8 @@ case "$cmd" in
     . "$here/scripts/_review_state.sh"
     high_files "$TD/triage" > "$TD/high"
     git diff --name-only "$base...$head" > "$TD/files"; : > "$TD/shown"
-    write_stamp "$(review_key "$head")" "$(review_key "$base")" "$TD/high" "$TD/files" "$TD/shown"
+    review_watch "$head" > "$TD/more"
+    write_stamp "$(review_key "$head")" "$(review_key "$base")" "$TD/high" "$TD/files" "$TD/shown" "$TD/more"
     awk -v mf="$mf" -v ml="$ml" '
       /^-- READ/ { r = 1; next }
       /^-- / || /^READ total/ { r = 0 }

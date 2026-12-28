@@ -6,7 +6,7 @@
 
 The rules above are the whole workflow; this file only adds what is specific to Claude Code.
 
-- Read the token readout with `/cost` (or `/context`) before and after each task for the ledger.
+- Token numbers in the ledgers are measured from the transcript (`adapters/claude-code/tokens-now.sh`); never type one.
 - The read-only reviewer is the `forge-reviewer` subagent (`adapters/claude-code/forge-reviewer.md`);
   its fresh context counts as the independent pass. Call it with
   `forge-reviewer: review <base>..<head>`.

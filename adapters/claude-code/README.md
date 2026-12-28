@@ -18,8 +18,11 @@ Optional files. Everything else in the toolkit works without them.
 - `settings.json` - registers `scripts/pr-gate.sh` as a PreToolUse hook that stops the agent from
   opening a pull request by itself (the developer decides). Merge its `hooks` block into
   `~/.claude/settings.json`, then check `/hooks`. `FORGE_ALLOW_PR=on` lets one session through.
+  Its `permissions.deny` list stops the agent switching branch, stashing, resetting, committing or pushing;
+  a deny rule wins over every allow rule, also when you ask for the commit, so remove the lines you do not
+  want. `scripts/doctor.sh` names the ones your settings lack.
   The same block registers five hooks from `hooks/` (they need `FORGE_HOME` set):
-  - `command-gate.sh` (PreToolUse): `git commit`, `git push` and `xcodebuild` always ask for your
+  - `command-gate.sh` (PreToolUse): `git commit`, `push`, `checkout`, `switch`, `stash`, `reset` and `xcodebuild` always ask for your
     approval, even under an allow rule. `FORGE_GATED_COMMANDS` replaces the list (an extended
     regex); `FORGE_GATE=off` turns it and the PR gate off.
   - `tool-log.sh` (PostToolUse): logs the path of each file read (paths only, never contents) in
@@ -31,7 +34,7 @@ Optional files. Everything else in the toolkit works without them.
     next step), since both may have been summarised away.
   - `stop-final-check.sh` (Stop): the agent cannot finish while uncommitted changes have not
     passed `final-check.sh --local` in their current state (a clean run leaves a stamp in the git
-    directory). It blocks once per turn; `FORGE_STOP_GATE=off` turns it off.
+    directory), or while a review it ran has no ledger row. It blocks once per turn; `FORGE_STOP_GATE=off` turns it off.
   - `session-end.sh` (SessionEnd, and SessionStart on startup as a catch-up for sessions left
     open): writes one row per session to `<state>/logs/session-ledger.md` (tokens with cache
     reads apart, active and wall minutes, tool calls, subagents, each forge-reviewer run's time,
